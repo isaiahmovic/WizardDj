@@ -1,165 +1,194 @@
-package com.example.djpro
-import android.app.Activity
-import android.content.Intent
-import android.graphics.Color
-import android.media.MediaPlayer
-import android.media.audiofx.Equalizer
-import android.net.Uri
-import android.os.Bundle
-import android.view.Gravity
-import android.widget.*
+package com.wizard.dj;
 
-class MainActivity : Activity() {
-    val players = arrayOf(MediaPlayer(), MediaPlayer())
-    val eqs = arrayOfNulls<Equalizer>(2)
-    val titles = arrayOfNulls<TextView>(2)
-    val hotCues = Array(2) { IntArray(4) { -1 } }
-    var loadingDeck = 0
-    var masterVol = 0.8f
-    val chVol = floatArrayOf(0.8f, 0.8f)
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.media.MediaPlayer;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
 
-    fun applyVol() {
-        for (i in 0..1) {
-            val v = masterVol * chVol[i]
-            try { players[i].setVolume(v, v) } catch (e: Exception) {}
-        }
+public class MainActivity extends Activity {
+
+    MediaPlayer playerA = new MediaPlayer();
+    MediaPlayer playerB = new MediaPlayer();
+    TextView titleA;
+    TextView titleB;
+    int loadingDeck = 0;
+
+    LinearLayout row() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.HORIZONTAL);
+        l.setGravity(Gravity.CENTER);
+        return l;
     }
 
-    override fun onCreate(b: Bundle?) {
-        super.onCreate(b)
-        fun row() = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-        }
-        fun col() = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-        }
-        fun txt(s: String, c: Int) = TextView(this).apply {
-            text = s; setTextColor(c); gravity = Gravity.CENTER; textSize = 11f
-        }
-        fun btn(s: String, c: Int) = Button(this).apply {
-            text = s; setTextColor(Color.WHITE); setBackgroundColor(c); textSize = 11f
-        }
-        fun slim(def: Int = 50) = SeekBar(this).apply {
-            max = 100; progress = def; rotation = 270f
-            layoutParams = LinearLayout.LayoutParams(50, 140)
-        }
+    LinearLayout col() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER);
+        return l;
+    }
 
-        fun deck(i: Int, c: Int): LinearLayout {
-            val d = col()
-            titles[i] = txt(if (i == 0) "DECK A - tap LOAD" else "DECK B - tap LOAD", c)
-            d.addView(titles[i])
-            d.addView(btn("LOAD", c).apply {
-                setOnClickListener {
-                    loadingDeck = i
-                    startActivityForResult(
-                        Intent(Intent.ACTION_GET_CONTENT).apply { type = "audio/*" }, 1
-                    )
-                }
-            })
-            val top = row()
-            top.addView(TextView(this).apply {
-                text = "◉\nJOG"; setTextColor(c); textSize = 30f; gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(240, 240)
-                setOnClickListener {
-                    try {
-                        if (players[i].isPlaying) players[i].pause() else players[i].start()
-                    } catch (e: Exception) {}
-                }
-            })
-            val pitchCol = col()
-            pitchCol.addView(slim().apply {
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) {
-                        try {
-                            val speed = 0.92f + (p / 100f) * 0.16f
-                            players[i].playbackParams =
-                                players[i].playbackParams.setSpeed(speed)
-                        } catch (e: Exception) {}
-                    }
-                    override fun onStartTrackingTouch(s: SeekBar?) {}
-                    override fun onStopTrackingTouch(s: SeekBar?) {}
-                })
-            })
-            pitchCol.addView(txt("PITCH", c))
-            top.addView(pitchCol)
-            d.addView(top)
+    TextView txt(String s, int color) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(color);
+        t.setGravity(Gravity.CENTER);
+        t.setTextSize(12);
+        return t;
+    }
 
-            val hot = row()
-            for (n in 0..3) {
-                hot.addView(btn("CUE ${n + 1}", c).apply {
-                    setOnClickListener {
-                        try {
-                            if (hotCues[i][n] < 0) hotCues[i][n] = players[i].currentPosition
-                            else players[i].seekTo(hotCues[i][n])
-                        } catch (e: Exception) {}
-                    }
-                    setOnLongClickListener { hotCues[i][n] = -1; true }
-                })
+    Button btn(String s, int color) {
+        Button b = new Button(this);
+        b.setText(s);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundColor(color);
+        return b;
+    }
+
+    SeekBar slim() {
+        SeekBar s = new SeekBar(this);
+        s.setMax(100);
+        s.setProgress(50);
+        s.setRotation(270);
+        s.setLayoutParams(new LinearLayout.LayoutParams(50, 140));
+        return s;
+    }
+
+    LinearLayout deck(final int deck, int color) {
+        LinearLayout d = col();
+        TextView title = txt(deck == 0 ? "DECK A" : "DECK B", color);
+        if (deck == 0) titleA = title; else titleB = title;
+        d.addView(title);
+
+        Button load = btn("LOAD", color);
+        load.setOnClickListener(v -> {
+            loadingDeck = deck;
+            Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+            i.setType("audio/*");
+            startActivityForResult(i, 1);
+        });
+        d.addView(load);
+
+        LinearLayout top = row();
+        TextView jog = txt("◉\nJOG", color);
+        jog.setTextSize(30);
+        jog.setLayoutParams(new LinearLayout.LayoutParams(240, 240));
+        top.addView(jog);
+        top.addView(slim());
+        d.addView(top);
+
+        LinearLayout hot = row();
+        for (int n = 1; n <= 4; n++) {
+            hot.addView(btn("CUE " + n, color));
+        }
+        d.addView(hot);
+        return d;
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        LinearLayout root = col();
+        root.setBackgroundColor(Color.parseColor("#111111"));
+        root.addView(txt("━━━━ WAVEFORM A ━━━━  ━━━━ WAVEFORM B ━━━━", Color.CYAN));
+
+        LinearLayout main = row();
+        main.addView(deck(0, Color.parseColor("#1565C0")));
+
+        LinearLayout mid = col();
+        mid.addView(txt("FX ECHO REVERB FLANGER FILTER", Color.WHITE));
+        LinearLayout vols = row();
+        vols.addView(slim());
+        vols.addView(slim());
+        mid.addView(vols);
+        mid.addView(txt("CH1 VOL   CH2 VOL", Color.WHITE));
+
+        LinearLayout eq = row();
+        for (int i = 0; i < 6; i++) {
+            eq.addView(slim());
+        }
+        mid.addView(eq);
+        mid.addView(txt("HI MID LOW   HI MID LOW", Color.WHITE));
+        mid.addView(txt("EQ A              EQ B", Color.WHITE));
+        main.addView(mid);
+
+        main.addView(deck(1, Color.parseColor("#C62828")));
+        root.addView(main);
+
+        LinearLayout bottom = row();
+
+        Button cueA = btn("CUE", Color.BLUE);
+        cueA.setOnClickListener(v -> { try { playerA.seekTo(0); } catch (Exception e) {} });
+        bottom.addView(cueA);
+
+        Button playA = btn("▶ PLAY", Color.BLUE);
+        playA.setOnClickListener(v -> {
+            try {
+                if (playerA.isPlaying()) playerA.pause();
+                else playerA.start();
+            } catch (Exception e) {}
+        });
+        bottom.addView(playA);
+        bottom.addView(btn("SYNC", Color.DKGRAY));
+
+        LinearLayout master = col();
+        master.addView(txt("MASTER VOLUME", Color.WHITE));
+        SeekBar masterBar = new SeekBar(this);
+        masterBar.setMax(100);
+        masterBar.setProgress(80);
+        masterBar.setLayoutParams(new LinearLayout.LayoutParams(300, 50));
+        masterBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int p, boolean u) {
+                float v = p / 100f;
+                try { playerA.setVolume(v, v); } catch (Exception e) {}
+                try { playerB.setVolume(v, v); } catch (Exception e) {}
             }
-            d.addView(hot)
-            return d
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {}
+        });
+        master.addView(masterBar);
+        bottom.addView(master);
+
+        Button cueB = btn("CUE", Color.RED);
+        cueB.setOnClickListener(v -> { try { playerB.seekTo(0); } catch (Exception e) {} });
+        bottom.addView(cueB);
+
+        Button playB = btn("▶ PLAY", Color.RED);
+        playB.setOnClickListener(v -> {
+            try {
+                if (playerB.isPlaying()) playerB.pause();
+                else playerB.start();
+            } catch (Exception e) {}
+        });
+        bottom.addView(playB);
+        bottom.addView(btn("SYNC", Color.DKGRAY));
+
+        root.addView(bottom);
+        setContentView(root);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        try {
+            MediaPlayer p = loadingDeck == 0 ? playerA : playerB;
+            p.reset();
+            p.setDataSource(this, uri);
+            p.prepare();
+            if (loadingDeck == 0) titleA.setText("DECK A LOADED");
+            else titleB.setText("DECK B LOADED");
+        } catch (Exception e) {
+            Toast.makeText(this, "Load failed", Toast.LENGTH_SHORT).show();
         }
-
-        val root = col()
-        root.setBackgroundColor(Color.parseColor("#111111"))
-        root.addView(txt("━━━━━━ WAVEFORM A ━━━━━━  ━━━━━━ WAVEFORM B ━━━━━━", Color.CYAN))
-
-        val main = row()
-        main.addView(deck(0, Color.parseColor("#1565C0")))
-
-        val mid = col()
-        mid.addView(txt("FX: ECHO  REVERB  FLANGER  FILTER", Color.WHITE))
-        val vols = row()
-        for (i in 0..1) {
-            val vc = col()
-            vc.addView(slim(80).apply {
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) {
-                        chVol[i] = p / 100f; applyVol()
-                    }
-                    override fun onStartTrackingTouch(s: SeekBar?) {}
-                    override fun onStopTrackingTouch(s: SeekBar?) {}
-                })
-            })
-            vc.addView(txt("CH${i + 1} VOL", if (i == 0) Color.CYAN else Color.RED))
-            vols.addView(vc)
-        }
-        mid.addView(vols)
-
-        val eqRow = row()
-        for (i in 0..1) {
-            for (band in 0..2) {
-                val ec = col()
-                ec.addView(slim().apply {
-                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                        override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) {
-                            try {
-                                val e = eqs[i] ?: return
-                                val range = e.bandLevelRange
-                                val level = (range[0] + (range[1] - range[0]) * p / 100).toShort()
-                                val realBand = when (band) {
-                                    0 -> (e.numberOfBands - 1).toShort()
-                                    1 -> (e.numberOfBands / 2).toShort()
-                                    else -> 0.toShort()
-                                }
-                                e.setBandLevel(realBand, level)
-                            } catch (ex: Exception) {}
-                        }
-                        override fun onStartTrackingTouch(s: SeekBar?) {}
-                        override fun onStopTrackingTouch(s: SeekBar?) {}
-                    })
-                })
-                ec.addView(txt(
-                    listOf("HI", "MID", "LOW")[band],
-                    if (i == 0) Color.CYAN else Color.RED
-                ))
-                eqRow.addView(ec)
-            }
-        }
-        mid.addView(eqRow)
-        mid.addView(txt("EQ A          EQ B", Color.WHITE))
-        main.addView(mid)
-        main.addView(deck(1, Color.parseColor("#C62828")))
-        root.addView(main)
-
-       
+    }
+}
