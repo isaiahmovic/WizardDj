@@ -938,6 +938,7 @@ public class MainActivity extends Activity {
   String[] skins={"Midnight","Graphite","Violet"};
   new AlertDialog.Builder(this).setTitle("Choose skin").setSingleChoiceItems(skins,skinIndex,(dialog,which)->{
    skinIndex=which;if(mixerRoot!=null)mixerRoot.setBackgroundColor(skinBackgrounds[skinIndex]);dialog.dismiss();
+   }).show();}
  void loadSettings(){
   android.content.SharedPreferences prefs=getSharedPreferences("mixer_settings",MODE_PRIVATE);
   skinIndex=prefs.getInt("skin",0);accentColor=prefs.getInt("accent",Color.rgb(40,150,255));
