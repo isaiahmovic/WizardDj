@@ -1,6 +1,10 @@
 # WizardDj
 A two-deck offline Android DJ mixer with top-mounted A/B waveforms and track loading, a searchable phone library, responsive jog wheels, tempo and volume faders, pitch control, BPM estimation, deck sync, FX controls, and a bottom-center crossfader. The mixer offers Midnight, Graphite, and Violet skins.
 
+Open **SETTINGS > Samples** to manage eight manual sample pads. Long-press a pad to import an MP3 or WAV from the phone. Imported files are copied into app-private storage, so they remain available after restarting the app. Tap a loaded pad to trigger it over the decks; use the Samples manager to rename, replace, delete, set volume, or enable loop playback.
+
+Deck playback continues when the app is minimized or the screen is off. The playback notification provides play/pause and next-deck controls.
+
 Jog wheels scrub while touched and show a locked state for the duration of contact. The AI stems control is intentionally marked unavailable: this app does not yet include a source-separation model or the PCM playback pipeline needed to run one on-device. EQ-based approximations are not presented as separated stems.
 
 Tap **PHOTO** in the top bar to choose an image from the device. The app remembers the selected photo between launches.
