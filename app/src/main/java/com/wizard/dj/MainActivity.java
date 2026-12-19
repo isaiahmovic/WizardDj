@@ -1098,7 +1098,7 @@ public class MainActivity extends Activity {
    boolean next=!checked;action.accept(next);showSettings();
   });
  }
- void chooseSkin(){
+ void chooseSkin2(){
   chooseSetting("Choose skin",new String[]{"Default","Dark","Light","Blue","Black / Gold"},skinIndex,n->{
    skinIndex=n;saveSetting("skin",n);refreshMixerAndSettings();
   });
