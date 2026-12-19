@@ -1048,10 +1048,10 @@ public class MainActivity extends Activity {
  void updatePlaybackNotification(){
   int playing=isPlaying(0)?0:isPlaying(1)?1:-1;
   boolean anyPlaying=playing>=0;
-  String title=playing>=0?(title[playing]==null?"WizardDj":title[playing].getText().toString()):"WizardDj";
+  String titleNotif=playing>=0?(title[playing]==null?"WizardDj":title[playing].getText().toString()):"WizardDj";
   Intent intent=new Intent(this,PlaybackControlService.class);
   intent.setAction(PlaybackControlService.ACTION_UPDATE);
-  intent.putExtra("title",title);intent.putExtra("playing",anyPlaying);
+  intent.putExtra("title",titleNotif);intent.putExtra("playing",anyPlaying);
   if(Build.VERSION.SDK_INT>=26){
    startForegroundService(intent);
   }else startService(intent);
