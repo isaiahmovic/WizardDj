@@ -29,7 +29,7 @@ jobs:
           device_id = os.environ["DEVICE_ID"].strip().upper()
           secret = os.environ["UNLOCK_SECRET"]
 
-          if not re.fullmatch(r"WDJ-[0-9A-F]{4}-[0-9A-F]{5}", device_id):
+          if not re.fullmatch(r"WDJ-[0-9A-F]{4}-[0-9A-F]{4}", device_id):
               print("Invalid device ID; expected WDJ-XXXX-XXXX.", file=sys.stderr)
               sys.exit(1)
           if not re.fullmatch(r"[0-9a-fA-F]{64}", secret):
