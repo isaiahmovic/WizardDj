@@ -15,6 +15,7 @@ import android.database.Cursor;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.media.MediaPlayer;
@@ -49,6 +50,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.SeekBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.text.TextWatcher;
@@ -73,12 +75,42 @@ public class MainActivity extends Activity {
  int[] cue={0,0};int[][] hot=new int[2][8],eqValues={{50,50,50},{50,50,50}};
  boolean[][] hotSet=new boolean[2][8];
  TextView[] title=new TextView[2],jog=new TextView[2],time=new TextView[2],bpmLabel=new TextView[2];
+ TextView[] deckMeta=new TextView[2];
  WaveView[] wave=new WaveView[2];LevelMeter[] meterViews=new LevelMeter[2];Visualizer[] vis=new Visualizer[2];Equalizer[] eqFx=new Equalizer[2];
  Button[] play=new Button[2],modeBtn=new Button[2];SeekBar[] prog=new SeekBar[2],pitchBar=new SeekBar[2];
  FaderView[] tempoFaders=new FaderView[2];
  LinearLayout[] padsBox=new LinearLayout[2];boolean[] fxMode={false,false};
  int loading=-1;boolean fxOn=false;float crossfade=.5f;
  private int libraryDeck=-1,skinIndex=0;
+ private int pitchRange=8;
+ private int accentColor=Color.rgb(40,150,255);
+ private int waveformColor=Color.rgb(48,170,255);
+ private int jogColor=Color.WHITE;
+ private boolean slipEnabled;
+ private boolean quantizeEnabled;
+ private boolean beatLockEnabled;
+ private boolean vinylMode=true;
+ private boolean reverseCrossfader;
+ private boolean sharpCrossfader;
+ private int sampleRateIndex;
+ private int recordingQuality=128;
+ private int recordingFormat;
+ private int deckCount=2;
+ private int waveformTheme;
+ private int padPalette;
+ private int scratchSensitivity=8;
+ private float masterVolume=1f,headphoneVolume=.7f,headphoneMix=.5f;
+ private String musicFolder="WizardDJ";
+ private String activeSkin="Default";
+ private final long[] loopStartMs={0,0};
+ private final long[] loopLengthMs={0,0};
+ private final boolean[] loopArmed={false,false};
+ private final int[] scratchStartPosition={0,0};
+ private boolean settingsVisible;
+ private final String[] padModes={"SAMPLER","LOOP","HOT CUE","FX"};
+ private final int[] padModeIndex={0,1};
+ private TextView[] padModeLabels=new TextView[2];
+ private LinearLayout samplerLeft,samplerRight;
  private int[] middlePadMode={0,0};
  private TextView[] middlePadLabels=new TextView[2];
  private LinearLayout[] middlePadRows=new LinearLayout[2];
@@ -87,7 +119,10 @@ public class MainActivity extends Activity {
  private int[] bpmHistoryCount={0,0},bpmHistoryIndex={0,0},detectedBpm={0,0};
  private long[] lastBpmUpdate={0,0};
  private LinearLayout mixerRoot;
- private final int[] skinBackgrounds={Color.argb(205,11,14,22),Color.argb(205,18,23,31),Color.argb(205,24,16,31)};
+ private final int[] skinBackgrounds={
+  Color.rgb(13,15,20),Color.rgb(5,6,8),Color.rgb(218,220,224),
+  Color.rgb(7,22,44),Color.rgb(17,13,8)};
+ private boolean mixerUpdaterStarted;
  private final AtomicBoolean isAlive = new AtomicBoolean(true);
  private static final int REQUEST_AUDIO = 1;
  private static final int REQUEST_WALLPAPER = 2;
@@ -129,7 +164,8 @@ public class MainActivity extends Activity {
  private static final String PREF_DEVICE_ID="device_id";
  private static final String PREF_UNLOCKED="unlocked";
  private static final String DEVICE_ID_PATTERN="WDJ-[0-9A-F]{4}-[0-9A-F]{4}";
- int COL(int i){return i==0?Color.rgb(52,176,255):Color.rgb(255,91,112);}
+ int COL(int i){return i==0?accentColor:Color.rgb(255,91,112);}
+ int skinTextColor(){return skinIndex==2?Color.rgb(24,26,30):Color.WHITE;}
  int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
  void styleSeekBar(SeekBar bar,int color){
   android.content.res.ColorStateList tint=android.content.res.ColorStateList.valueOf(color);
@@ -144,9 +180,31 @@ public class MainActivity extends Activity {
   protected void onDraw(Canvas c){super.onDraw(c);paint.setColor(COL(idx));paint.setStrokeWidth(3);
    int w=getWidth(),h=getHeight(),mid=h/2;
    if(data.length==0||p[idx]==null||!isPlaying(idx)){c.drawLine(0,mid,w,mid,paint);return;}
+   int color=waveformTheme==0?Color.rgb(40,150,255):waveformTheme==1?Color.rgb(36,200,120):
+    waveformTheme==2?Color.rgb(255,190,45):waveformTheme==3?Color.rgb(240,60,55):COL(idx);
    for(int x=0;x<w;x+=4){int pos=x*data.length/w;int v=Math.abs((data[pos]&0xFF)-128);int y=v*h/128;
+    paint.setColor(v>90?Color.rgb(244,64,61):v>55?Color.rgb(255,199,50):color);
     c.drawLine(x,mid-y,x,mid+y,paint);}
-   if(p[idx].getDuration()>0){paint.setColor(Color.WHITE);float px=w*p[idx].getCurrentPosition()/p[idx].getDuration();c.drawLine(px,0,px,h,paint);}
+   paint.setColor(Color.WHITE);c.drawLine(w/2f,0,w/2f,h,paint);
+  }
+ }
+ class JogTextView extends TextView{
+  private final Paint needlePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+  float rotation;
+  JogTextView(){super(MainActivity.this);}
+  @Override protected void onMeasure(int widthSpec,int heightSpec){
+   super.onMeasure(widthSpec,heightSpec);
+   int side=Math.min(getMeasuredWidth(),getMeasuredHeight());
+   setMeasuredDimension(side,side);
+  }
+  @Override protected void onDraw(Canvas canvas){
+   super.onDraw(canvas);
+   float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(cx,cy)*.84f;
+   needlePaint.setColor(Color.rgb(85,89,98));needlePaint.setStrokeWidth(dp(1));
+   canvas.drawCircle(cx,cy,r,needlePaint);
+   double angle=Math.toRadians(rotation-90);
+   needlePaint.setColor(jogColor);needlePaint.setStrokeWidth(dp(2));
+   canvas.drawLine(cx,cy,(float)(cx+Math.cos(angle)*r*.82),(float)(cy+Math.sin(angle)*r*.82),needlePaint);
   }
  }
  interface ValueChange{void onChange(int value);}
@@ -319,92 +377,92 @@ public class MainActivity extends Activity {
   return out.toString();
  }
  protected void showMixerScreen(){
-  FrameLayout screen=new FrameLayout(this);
-  wallpaper=new ImageView(this);wallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);
-  screen.addView(wallpaper,new FrameLayout.LayoutParams(-1,-1));
-  View shade=new View(this);shade.setBackground(new ColorDrawable(0xB3000000));
-  screen.addView(shade,new FrameLayout.LayoutParams(-1,-1));
-  LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(4),dp(3),dp(4),dp(3));
+  loadSettings();
+  if(projectionReceiverRegistered){unregisterReceiver(projectionServiceReceiver);projectionReceiverRegistered=false;}
+  LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(5),dp(3),dp(5),dp(3));
+  settingsVisible=false;
   root.setBackgroundColor(skinBackgrounds[skinIndex]);mixerRoot=root;
-  screen.addView(root,new FrameLayout.LayoutParams(-1,-1));
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
-  TextView top=new TextView(this);top.setText("WIZARD DJ");top.setTextColor(Color.WHITE);top.setTextSize(14);
-  header.addView(top,new LinearLayout.LayoutParams(0,-2,1));
-  Button skinButton=btn("SKIN",Color.rgb(53,61,77));skinButton.setTextSize(10);
-  skinButton.setOnClickListener(v->chooseSkin());header.addView(skinButton,new LinearLayout.LayoutParams(dp(54),dp(30)));
-  Button libraryButton=btn("LIBRARY",Color.rgb(53,61,77));libraryButton.setTextSize(10);
-  libraryButton.setOnClickListener(v->load(-1));header.addView(libraryButton,new LinearLayout.LayoutParams(dp(72),dp(30)));
-  recordStatus=new TextView(this);recordStatus.setText("● READY");recordStatus.setTextColor(Color.LTGRAY);recordStatus.setGravity(Gravity.CENTER);
-  header.addView(recordStatus,new LinearLayout.LayoutParams(dp(64),-2));
-  Button photo=btn("PHOTO",Color.rgb(53,61,77));photo.setTextSize(10);
-  photo.setOnClickListener(v->chooseWallpaper());header.addView(photo,new LinearLayout.LayoutParams(dp(58),dp(30)));
-  recordButton=btn("REC",Color.rgb(170,35,45));
-  recordButton.setTextSize(10);recordButton.setOnClickListener(v->toggleRecording());
-  header.addView(recordButton,new LinearLayout.LayoutParams(dp(48),dp(30)));
-  root.addView(header,new LinearLayout.LayoutParams(-1,dp(28)));
-  LinearLayout tracks=new LinearLayout(this);tracks.setOrientation(LinearLayout.HORIZONTAL);
+  Button loadA=btn("▣",Color.rgb(42,48,60));loadA.setContentDescription("Load song to Deck A");
+  loadA.setOnClickListener(v->load(0));header.addView(loadA,new LinearLayout.LayoutParams(dp(38),dp(32)));
+  title[0]=new TextView(this);title[0].setText("No track loaded");title[0].setTextColor(skinTextColor());
+  title[0].setTextSize(10);title[0].setSingleLine(true);title[0].setEllipsize(android.text.TextUtils.TruncateAt.END);
+  header.addView(title[0],new LinearLayout.LayoutParams(0,-2,1));
+  TextView logo=new TextView(this);logo.setText("ISAIAH MOVIC");logo.setTextColor(skinTextColor());
+  logo.setTypeface(Typeface.SERIF,Typeface.BOLD);logo.setTextSize(17);logo.setLetterSpacing(.22f);
+  logo.setGravity(Gravity.CENTER);header.addView(logo,new LinearLayout.LayoutParams(0,-1,1.15f));
+  title[1]=new TextView(this);title[1].setText("No track loaded");title[1].setTextColor(skinTextColor());
+  title[1].setTextSize(10);title[1].setSingleLine(true);title[1].setGravity(Gravity.RIGHT);
+  title[1].setEllipsize(android.text.TextUtils.TruncateAt.START);
+  header.addView(title[1],new LinearLayout.LayoutParams(0,-2,1));
+  Button loadB=btn("▣",Color.rgb(42,48,60));loadB.setContentDescription("Load song to Deck B");
+  loadB.setOnClickListener(v->load(1));header.addView(loadB,new LinearLayout.LayoutParams(dp(38),dp(32)));
+  Button settings=btn("⚙",Color.rgb(42,48,60));settings.setContentDescription("Settings");
+  settings.setOnClickListener(v->showSettings());header.addView(settings,new LinearLayout.LayoutParams(dp(42),dp(32)));
+  recordButton=btn("REC",Color.rgb(150,35,45));recordButton.setTextSize(9);
+  recordButton.setOnClickListener(v->toggleRecording());header.addView(recordButton,new LinearLayout.LayoutParams(dp(44),dp(32)));
+  recordStatus=new TextView(this);recordStatus.setText("READY");recordStatus.setTextColor(Color.LTGRAY);
+  recordStatus.setTextSize(7);recordStatus.setGravity(Gravity.CENTER);
+  header.addView(recordStatus,new LinearLayout.LayoutParams(dp(42),dp(32)));
+  root.addView(header,new LinearLayout.LayoutParams(-1,dp(36)));
+  LinearLayout main=new LinearLayout(this);main.setGravity(Gravity.CENTER_VERTICAL);
+  main.addView(deck(0),new LinearLayout.LayoutParams(0,-1,1));
+  LinearLayout waveformColumn=new LinearLayout(this);waveformColumn.setOrientation(1);
+  waveformColumn.setGravity(Gravity.CENTER);waveformColumn.setPadding(dp(2),dp(4),dp(2),dp(4));
   for(int i=0;i<2;i++){
-   LinearLayout strip=new LinearLayout(this);strip.setOrientation(1);
-   LinearLayout songHeader=new LinearLayout(this);songHeader.setGravity(Gravity.CENTER_VERTICAL);
+   TextView trackInfo=new TextView(this);deckMeta[i]=trackInfo;
+   trackInfo.setText(i==0?"A  •  0:00  •  -- BPM":"B  •  0:00  •  -- BPM");
+   trackInfo.setTextColor(i==0?COL(0):COL(1));trackInfo.setTextSize(8);trackInfo.setGravity(Gravity.CENTER);
+   waveformColumn.addView(trackInfo,new LinearLayout.LayoutParams(-1,dp(18)));
+   wave[i]=new WaveView(i);waveformColumn.addView(wave[i],new LinearLayout.LayoutParams(-1,0,1));
+   prog[i]=new SeekBar(this);styleSeekBar(prog[i],COL(i));prog[i].setPadding(dp(3),0,dp(3),0);
    final int deckIndex=i;
-   Button loadButton=btn(i==0?"LOAD A":"LOAD B",COL(i));loadButton.setTextSize(10);
-   loadButton.setMinHeight(dp(22));loadButton.setMinimumHeight(dp(22));
-   loadButton.setOnClickListener(v->load(deckIndex));
-   title[i]=new TextView(this);title[i].setText(i==0?"A  •  No track loaded":"B  •  No track loaded");
-   title[i].setTextColor(COL(i));title[i].setTextSize(11);title[i].setSingleLine(true);
-   title[i].setEllipsize(android.text.TextUtils.TruncateAt.END);
-   if(i==0){songHeader.addView(loadButton,new LinearLayout.LayoutParams(dp(68),dp(22)));
-    songHeader.addView(title[i],new LinearLayout.LayoutParams(0,-2,1));}
-   else{songHeader.addView(title[i],new LinearLayout.LayoutParams(0,-2,1));
-    songHeader.addView(loadButton,new LinearLayout.LayoutParams(dp(68),dp(22)));}
-   strip.addView(songHeader,new LinearLayout.LayoutParams(-1,dp(22)));
-   wave[i]=new WaveView(i);
-   strip.addView(wave[i],new LinearLayout.LayoutParams(-1,dp(28)));
-   prog[i]=new SeekBar(this);styleSeekBar(prog[i],COL(i));
-   prog[i].setPadding(dp(4),0,dp(4),0);
    prog[i].setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-    public void onProgressChanged(SeekBar s,int v,boolean u){if(u&&p[deckIndex]!=null)p[deckIndex].seekTo(v);}
+    public void onProgressChanged(SeekBar s,int v,boolean user){if(user&&p[deckIndex]!=null)p[deckIndex].seekTo(v);}
     public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
-   strip.addView(prog[i],new LinearLayout.LayoutParams(-1,dp(14)));
-   time[i]=new TextView(this);time[i].setText("0:00 / 0:00");time[i].setTextColor(Color.LTGRAY);
-   time[i].setTextSize(8);time[i].setGravity(Gravity.CENTER);
-   strip.addView(time[i],new LinearLayout.LayoutParams(-1,dp(14)));
-   strip.setPadding(dp(3),0,dp(3),0);
-   if(i==0)tracks.addView(strip,new LinearLayout.LayoutParams(0,-2,1));
-   else tracks.addView(strip,new LinearLayout.LayoutParams(0,-2,1));
+   waveformColumn.addView(prog[i],new LinearLayout.LayoutParams(-1,dp(12)));
   }
-  root.addView(tracks,new LinearLayout.LayoutParams(-1,dp(78)));
-  root.addView(fxCenter(),new LinearLayout.LayoutParams(-1,dp(56)));
-  LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(1);
-  LinearLayout wheels=new LinearLayout(this);wheels.setGravity(Gravity.CENTER);
-  wheels.addView(deck(0),new LinearLayout.LayoutParams(0,-1,1));
-  wheels.addView(deck(1),new LinearLayout.LayoutParams(0,-1,1));
-  bottom.addView(wheels,new LinearLayout.LayoutParams(-1,0,1));
+  main.addView(waveformColumn,new LinearLayout.LayoutParams(0,-1,.55f));
+  main.addView(deck(1),new LinearLayout.LayoutParams(0,-1,1));
+  root.addView(main,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER_VERTICAL);
-  footer.addView(deckButtons(0),new LinearLayout.LayoutParams(0,dp(38),1.05f));
-  SeekBar cross=new SeekBar(this);cross.setMax(100);cross.setProgress(50);styleSeekBar(cross,Color.rgb(113,169,255));
-  cross.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-   public void onProgressChanged(SeekBar s,int value,boolean user){crossfade=value/100f;applyVol();}
-   public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
+  footer.addView(deckButtons(0),new LinearLayout.LayoutParams(0,dp(36),1.3f));
   LinearLayout crossBox=new LinearLayout(this);crossBox.setOrientation(1);crossBox.setGravity(Gravity.CENTER);
-  TextView crossLabel=new TextView(this);crossLabel.setText("CROSSFADER");crossLabel.setTextColor(Color.LTGRAY);crossLabel.setTextSize(8);
+  TextView crossLabel=new TextView(this);crossLabel.setText("CROSSFADER");crossLabel.setTextColor(Color.LTGRAY);
+  crossLabel.setTextSize(7);crossLabel.setGravity(Gravity.CENTER);
   crossBox.addView(crossLabel,new LinearLayout.LayoutParams(-1,dp(10)));
-  crossBox.addView(cross,new LinearLayout.LayoutParams(-1,dp(28)));
-  footer.addView(crossBox,new LinearLayout.LayoutParams(0,dp(38),.9f));
-  footer.addView(deckButtons(1),new LinearLayout.LayoutParams(0,dp(38),1.05f));
-  bottom.addView(footer,new LinearLayout.LayoutParams(-1,dp(40)));
-  root.addView(bottom,new LinearLayout.LayoutParams(-1,0,1));
-  setContentView(screen);
+  SeekBar cross=new SeekBar(this);cross.setMax(100);cross.setProgress(50);styleSeekBar(cross,Color.rgb(53,155,255));
+  cross.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onProgressChanged(SeekBar s,int value,boolean user){crossfade=(reverseCrossfader?100-value:value)/100f;applyVol();}
+   public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
+  crossBox.addView(cross,new LinearLayout.LayoutParams(-1,dp(26)));
+  footer.addView(crossBox,new LinearLayout.LayoutParams(0,dp(36),.7f));
+  footer.addView(deckButtons(1),new LinearLayout.LayoutParams(0,dp(36),1.3f));
+  root.addView(footer,new LinearLayout.LayoutParams(-1,dp(38)));
+  LinearLayout padRow=new LinearLayout(this);padRow.setGravity(Gravity.CENTER_VERTICAL);
+  TextView samplerLabel=new TextView(this);samplerLabel.setText("SAMPLER");samplerLabel.setTextColor(skinTextColor());
+  samplerLabel.setTextSize(8);samplerLabel.setGravity(Gravity.CENTER);
+  padModeLabels[0]=samplerLabel;
+  samplerLabel.setOnClickListener(v->{padModeIndex[0]=(padModeIndex[0]+1)%padModes.length;renderSamplePads(0);});
+  padRow.addView(samplerLabel,new LinearLayout.LayoutParams(dp(48),dp(32)));
+  samplerLeft=new LinearLayout(this);samplerLeft.setGravity(Gravity.CENTER);
+  addSamplePads(samplerLeft,false);padRow.addView(samplerLeft,new LinearLayout.LayoutParams(0,dp(32),1));
+  TextView gap=new TextView(this);gap.setText("");padRow.addView(gap,new LinearLayout.LayoutParams(0,dp(32),.6f));
+  samplerRight=new LinearLayout(this);samplerRight.setGravity(Gravity.CENTER);
+  addSamplePads(samplerRight,true);padRow.addView(samplerRight,new LinearLayout.LayoutParams(0,dp(32),1));
+  TextView loopLabel=new TextView(this);loopLabel.setText("AUTO LOOP");loopLabel.setTextColor(skinTextColor());
+  loopLabel.setTextSize(8);loopLabel.setGravity(Gravity.CENTER);
+  padModeLabels[1]=loopLabel;
+  loopLabel.setOnClickListener(v->{padModeIndex[1]=(padModeIndex[1]+1)%padModes.length;renderSamplePads(1);});
+  padRow.addView(loopLabel,new LinearLayout.LayoutParams(dp(55),dp(32)));
+  root.addView(padRow,new LinearLayout.LayoutParams(-1,dp(36)));
+  setContentView(root);
   recordBlink.setDuration(500);recordBlink.setRepeatMode(Animation.REVERSE);recordBlink.setRepeatCount(Animation.INFINITE);
   IntentFilter projectionFilter=new IntentFilter(MixCaptureService.ACTION_READY);
   if(Build.VERSION.SDK_INT>=33)registerReceiver(projectionServiceReceiver,projectionFilter,Context.RECEIVER_NOT_EXPORTED);
   else registerReceiver(projectionServiceReceiver,projectionFilter,"com.wizard.dj.INTERNAL_BROADCAST",null);
   projectionReceiverRegistered=true;
-  String savedWallpaper=getPreferences(MODE_PRIVATE).getString(WALLPAPER_URI,null);
-  if(savedWallpaper!=null)try{wallpaper.setImageURI(Uri.parse(savedWallpaper));}catch(RuntimeException e){
-   getPreferences(MODE_PRIVATE).edit().remove(WALLPAPER_URI).apply();
-  }
-  new Thread(() -> {
+  if(!mixerUpdaterStarted){mixerUpdaterStarted=true;new Thread(() -> {
    while (isAlive.get()) {
     try {
      Thread.sleep(100);
@@ -417,7 +475,10 @@ public class MainActivity extends Activity {
        if (p[i] != null) {
         prog[i].setMax(p[i].getDuration());
         prog[i].setProgress(p[i].getCurrentPosition());
-         time[i].setText(fmt(p[i].getCurrentPosition())+" / "+fmt(p[i].getDuration())+"  "+(p[i].isPlaying()?"▶":"⏸"));
+        if(deckMeta[i]!=null)deckMeta[i].setText((i==0?"A":"B")+"  •  "+fmt(p[i].getDuration())+
+         "  •  "+(detectedBpm[i]>0?detectedBpm[i]:"--")+" BPM");
+         if(loopArmed[i]&&p[i].isPlaying()&&p[i].getCurrentPosition()>=loopStartMs[i]+loopLengthMs[i])
+          p[i].seekTo((int)loopStartMs[i]);
          if(meterViews[i]!=null)meterViews[i].setLevel(isPlaying(i)?meterLevel[i]:0);
         wave[i].invalidate();
        }
@@ -425,10 +486,10 @@ public class MainActivity extends Activity {
       }
        if(jog[i]!=null)updateJogLabel(i);
      }
-     if(recording)recordStatus.setText("● REC  "+timeFmt(System.currentTimeMillis()-recordingStartedAt));
+     if(recording)recordStatus.setText("● "+timeFmt(System.currentTimeMillis()-recordingStartedAt));
     });
    }
-  }).start();
+  }).start();}
  }
  void startAlive(int i){
   if(p[i]==null)return;
@@ -556,6 +617,7 @@ public class MainActivity extends Activity {
  }
  void toggleRecording(){
   if(recording){stopRecording();return;}
+  if(recordingFormat!=0){Toast.makeText(this,"WAV and AAC recording are not implemented yet; select MP3",Toast.LENGTH_LONG).show();return;}
   if(Build.VERSION.SDK_INT<29){Toast.makeText(this,"Mix recording requires Android 10 or later",Toast.LENGTH_LONG).show();return;}
   if(!hasRecordAudioPermission()){
    requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},REQUEST_RECORD_PERMISSION);
@@ -582,12 +644,12 @@ public class MainActivity extends Activity {
      .setSampleRate(sampleRate).setChannelMask(channelMask).build())
     .setBufferSizeInBytes(bufferSize*2).setAudioPlaybackCaptureConfig(captureConfig).build();
    if(audioRecord.getState()!=AudioRecord.STATE_INITIALIZED)throw new IOException("Could not initialize mix recorder");
-   mp3Encoder=new Mp3Encoder(sampleRate,2,128);
+   mp3Encoder=new Mp3Encoder(sampleRate,2,recordingQuality);
    recordingName="WizardDJ-"+new SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date())+".mp3";
    ContentValues values=new ContentValues();
    values.put(MediaStore.Audio.Media.DISPLAY_NAME,recordingName);
    values.put(MediaStore.Audio.Media.MIME_TYPE,"audio/mpeg");
-   values.put(MediaStore.Audio.Media.RELATIVE_PATH,Environment.DIRECTORY_MUSIC+"/WizardDJ");
+   values.put(MediaStore.Audio.Media.RELATIVE_PATH,Environment.DIRECTORY_MUSIC+"/"+musicFolder);
    values.put(MediaStore.Audio.Media.IS_PENDING,1);
    recordingUri=getContentResolver().insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,values);
    if(recordingUri==null)throw new IOException("Could not create the recording in Music/WizardDJ");
@@ -665,7 +727,7 @@ public class MainActivity extends Activity {
    recording=false;audioRecord=null;mp3Encoder=null;recordingOutput=null;recordingFile=null;mediaProjection=null;recordingUri=null;
    recordButton.setEnabled(true);recordButton.setText("REC");
    recordStatus.clearAnimation();recordStatus.setTextColor(Color.LTGRAY);recordStatus.setText("● READY");
-   Toast.makeText(this,saved?"Saved to Music/WizardDJ/"+recordingName:"Recording could not be saved",Toast.LENGTH_LONG).show();
+   Toast.makeText(this,saved?"Saved to Music/"+musicFolder+"/"+recordingName:"Recording could not be saved",Toast.LENGTH_LONG).show();
    stopService(new Intent(this,MixCaptureService.class));
   });
  }
@@ -673,15 +735,173 @@ public class MainActivity extends Activity {
  String timeFmt(long ms){long seconds=Math.max(0,ms/1000);return String.format(Locale.US,"%02d:%02d",seconds/60,seconds%60);}
  GradientDrawable bg(int c){GradientDrawable g=new GradientDrawable();g.setColor(c);g.setCornerRadius(dp(10));return g;}
  Button btn(String s,int c){
-  Button b=new Button(this);b.setText(s);b.setTextColor(Color.WHITE);b.setTextSize(11);b.setAllCaps(false);
+  Button b=new Button(this);b.setText(s);b.setTextColor(skinTextColor());b.setTextSize(11);b.setAllCaps(false);
   b.setBackground(bg(c));b.setMinHeight(dp(30));b.setMinimumHeight(dp(30));
   b.setPadding(dp(3),0,dp(3),0);b.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));return b;
  }
- void chooseSkin(){
-  String[] skins={"Midnight","Graphite","Violet"};
-  new AlertDialog.Builder(this).setTitle("Choose skin").setSingleChoiceItems(skins,skinIndex,(dialog,which)->{
-   skinIndex=which;if(mixerRoot!=null)mixerRoot.setBackgroundColor(skinBackgrounds[skinIndex]);dialog.dismiss();
+ void loadSettings(){
+  android.content.SharedPreferences prefs=getSharedPreferences("mixer_settings",MODE_PRIVATE);
+  skinIndex=prefs.getInt("skin",0);accentColor=prefs.getInt("accent",Color.rgb(40,150,255));
+  waveformTheme=prefs.getInt("waveform_theme",0);padPalette=prefs.getInt("pad_palette",0);jogColor=prefs.getInt("jog_color",Color.WHITE);
+  pitchRange=prefs.getInt("pitch_range",8);slipEnabled=prefs.getBoolean("slip",false);
+  quantizeEnabled=prefs.getBoolean("quantize",false);beatLockEnabled=prefs.getBoolean("beat_lock",false);
+  vinylMode=prefs.getBoolean("vinyl_mode",true);reverseCrossfader=prefs.getBoolean("reverse_crossfader",false);
+  sharpCrossfader=prefs.getBoolean("sharp_crossfader",false);
+  recordingQuality=prefs.getInt("record_quality",128);recordingFormat=prefs.getInt("record_format",0);
+  deckCount=prefs.getInt("deck_count",2);scratchSensitivity=prefs.getInt("scratch_sensitivity",8);
+  masterVolume=prefs.getFloat("master_volume",1f);headphoneVolume=prefs.getFloat("headphone_volume",.7f);
+  headphoneMix=prefs.getFloat("headphone_mix",.5f);musicFolder=prefs.getString("music_folder","WizardDJ");
+  if(skinIndex<0||skinIndex>=skinBackgrounds.length)skinIndex=0;
+  if(recordingFormat<0||recordingFormat>2)recordingFormat=0;
+  if(recordingQuality!=128&&recordingQuality!=192&&recordingQuality!=320)recordingQuality=128;
+  if(pitchRange!=8&&pitchRange!=16&&pitchRange!=50)pitchRange=8;
+  if(scratchSensitivity<4||scratchSensitivity>16)scratchSensitivity=8;
+  activeSkin=new String[]{"Default","Dark","Light","Blue","Black / Gold"}[skinIndex];
+ }
+ void saveSetting(String key,int value){getSharedPreferences("mixer_settings",MODE_PRIVATE).edit().putInt(key,value).apply();}
+ void saveSetting(String key,boolean value){getSharedPreferences("mixer_settings",MODE_PRIVATE).edit().putBoolean(key,value).apply();}
+ void refreshMixerAndSettings(){showMixerScreen();showSettings();}
+ void addSettingsRow(LinearLayout list,String name,String value,Runnable action){
+  LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(6),dp(12),dp(6));
+  row.setBackground(bg(Color.rgb(27,31,40)));
+  LinearLayout text=new LinearLayout(this);text.setOrientation(1);
+  TextView titleText=new TextView(this);titleText.setText(name);titleText.setTextColor(skinTextColor());titleText.setTextSize(12);
+  TextView detail=new TextView(this);detail.setText(value);detail.setTextColor(Color.LTGRAY);detail.setTextSize(9);
+  text.addView(titleText);text.addView(detail);
+  row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+  TextView arrow=new TextView(this);arrow.setText("›");arrow.setTextColor(COL(0));arrow.setTextSize(22);
+  row.addView(arrow,new LinearLayout.LayoutParams(dp(24),-2));
+  row.setOnClickListener(v->action.run());list.addView(row,new LinearLayout.LayoutParams(-1,dp(48)));
+  View spacer=new View(this);list.addView(spacer,new LinearLayout.LayoutParams(-1,dp(4)));
+ }
+ void chooseSetting(String title,String[] options,int selected,java.util.function.IntConsumer listener){
+  new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(options,selected,(dialog,which)->{
+   listener.accept(which);dialog.dismiss();
   }).setNegativeButton("Cancel",null).show();
+ }
+ void showSettings(){
+  settingsVisible=true;
+  LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(10),dp(6),dp(10),dp(6));
+  page.setBackgroundColor(skinBackgrounds[skinIndex]);
+  LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
+  Button back=btn("‹ DECKS",Color.rgb(42,48,60));back.setOnClickListener(v->showMixerScreen());
+  header.addView(back,new LinearLayout.LayoutParams(dp(86),dp(34)));
+  TextView heading=new TextView(this);heading.setText("SETTINGS");heading.setTextColor(skinTextColor());
+  heading.setGravity(Gravity.CENTER);heading.setTextSize(16);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+  header.addView(heading,new LinearLayout.LayoutParams(0,dp(34),1));
+  page.addView(header,new LinearLayout.LayoutParams(-1,dp(38)));
+  ScrollView scroll=new ScrollView(this);LinearLayout list=new LinearLayout(this);list.setOrientation(1);
+  list.setPadding(0,dp(6),0,dp(8));scroll.addView(list);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  addSettingsSection(list,"RECORD");
+  addSettingsRow(list,"Format",new String[]{"MP3","WAV","AAC"}[recordingFormat],()->chooseSetting("Recording format",
+   new String[]{"MP3","WAV","AAC"},recordingFormat,n->{recordingFormat=n;saveSetting("record_format",n);}));
+  addSettingsRow(list,"Quality",recordingQuality+" kbps",()->chooseSetting("Recording quality",
+   new String[]{"128 kbps","192 kbps","320 kbps"},recordingQuality==128?0:recordingQuality==192?1:2,n->{
+    recordingQuality=new int[]{128,192,320}[n];saveSetting("record_quality",recordingQuality);
+   }));
+  addSettingsRow(list,"Record","Start / stop recording",()->toggleRecording());
+  addSettingsRow(list,"Save folder","Music/"+musicFolder,()->{
+   EditText input=new EditText(this);input.setSingleLine(true);input.setText(musicFolder);
+   new AlertDialog.Builder(this).setTitle("Music folder").setView(input).setNegativeButton("Cancel",null)
+    .setPositiveButton("Save",(d,w)->saveMusicFolder(input)).show();
+  });
+  addSettingsSection(list,"COLOR");
+  addSettingsRow(list,"App accent","Blue / cyan / red / green",()->chooseSetting("Accent color",
+   new String[]{"Blue","Cyan","Red","Green","Purple"},0,n->{accentColor=new int[]{
+    Color.rgb(40,150,255),Color.CYAN,Color.rgb(245,72,78),Color.rgb(52,190,115),Color.rgb(160,84,220)}[n];
+    getSharedPreferences("mixer_settings",MODE_PRIVATE).edit().putInt("accent",accentColor).apply();refreshMixerAndSettings();
+   }));
+  addSettingsRow(list,"Waveform colors","Blue / green / yellow / red",()->chooseSetting("Waveform palette",
+   new String[]{"Blue","Green","Yellow","Red"},waveformTheme,n->{waveformTheme=n;saveSetting("waveform_theme",n);refreshMixerAndSettings();}));
+  addSettingsRow(list,"Jog wheel color","White / blue / red / gold",()->chooseSetting("Jog wheel color",
+   new String[]{"White","Blue","Red","Gold"},jogColor==Color.WHITE?0:jogColor==Color.RED?2:jogColor==Color.YELLOW?3:1,n->{
+    jogColor=new int[]{Color.WHITE,Color.CYAN,Color.RED,Color.rgb(255,196,64)}[n];
+    getSharedPreferences("mixer_settings",MODE_PRIVATE).edit().putInt("jog_color",jogColor).apply();refreshMixerAndSettings();
+   }));
+  addSettingsRow(list,"Pad colors",new String[]{"Reference","Neon","Pastel","Monochrome"}[padPalette],()->chooseSetting("Pad colors",
+   new String[]{"Reference","Neon","Pastel","Monochrome"},padPalette,n->{padPalette=n;saveSetting("pad_palette",n);refreshMixerAndSettings();}));
+  addSettingsSection(list,"SKIN");
+  addSettingsRow(list,"Skin",activeSkin,()->chooseSetting("Choose skin",
+   new String[]{"Default","Dark","Light","Blue","Black / Gold"},skinIndex,n->{
+    skinIndex=n;saveSetting("skin",n);refreshMixerAndSettings();
+   }));
+  addSettingsSection(list,"DECKS");
+  addSettingsRow(list,"Deck layout",deckCount+" decks",()->chooseSetting("Deck layout",
+   new String[]{"2 decks","4 decks"},deckCount==2?0:1,n->{
+    if(n==1){Toast.makeText(this,"4-deck playback is not available in this build",Toast.LENGTH_LONG).show();return;}
+    deckCount=2;saveSetting("deck_count",2);
+   }));
+  addSettingsSection(list,"AUDIO");
+  addSettingsRow(list,"Master volume",Math.round(masterVolume*100)+"%",()->chooseSetting("Master volume",
+   new String[]{"50%","75%","100%"},Math.round(masterVolume*100)==50?0:Math.round(masterVolume*100)==75?1:2,n->{
+    masterVolume=new float[]{.5f,.75f,1f}[n];getSharedPreferences("mixer_settings",MODE_PRIVATE).edit().putFloat("master_volume",masterVolume).apply();applyVol();
+   }));
+  addSettingsRow(list,"Headphone cue volume",Math.round(headphoneVolume*100)+"%",()->chooseSetting("Cue volume",
+   new String[]{"25%","50%","75%","100%"},Math.max(0,Math.min(3,Math.round(headphoneVolume*4)-1)),n->{
+    headphoneVolume=(n+1)*.25f;getSharedPreferences("mixer_settings",MODE_PRIVATE).edit().putFloat("headphone_volume",headphoneVolume).apply();
+   }));
+  addSettingsRow(list,"Latency","Android low-latency output",()->chooseSetting("Audio latency",
+   new String[]{"Low","Balanced","Power saving"},1,n->Toast.makeText(this,"Audio output latency is managed by Android",Toast.LENGTH_SHORT).show()));
+  addSettingsRow(list,"Headphone cue mix",Math.round(headphoneMix*100)+"%",()->chooseSetting("Cue mix",
+   new String[]{"Cue","50 / 50","Master"},1,n->{headphoneMix=n*.5f;getSharedPreferences("mixer_settings",MODE_PRIVATE).edit().putFloat("headphone_mix",headphoneMix).apply();}));
+  addSettingsSection(list,"JOG WHEEL");
+  addSettingsRow(list,"Scratch sensitivity",scratchSensitivity+"",()->chooseSetting("Scratch sensitivity",
+   new String[]{"4","8","12","16"},scratchSensitivity==4?0:scratchSensitivity==8?1:scratchSensitivity==12?2:3,n->{
+    scratchSensitivity=new int[]{4,8,12,16}[n];saveSetting("scratch_sensitivity",scratchSensitivity);
+   }));
+  addSettingsRow(list,"Rotation speed","Follows playback pitch",()->Toast.makeText(this,"Jog rotation follows deck playback speed",Toast.LENGTH_SHORT).show());
+  addToggleSetting(list,"Vinyl mode",vinylMode,enabled->{vinylMode=enabled;saveSetting("vinyl_mode",enabled);});
+  addSettingsSection(list,"CROSSFADER");
+  addSettingsRow(list,"Curve",sharpCrossfader?"Sharp":"Smooth",()->{
+   sharpCrossfader=!sharpCrossfader;saveSetting("sharp_crossfader",sharpCrossfader);applyVol();showSettings();
+  });
+  addToggleSetting(list,"Reverse",reverseCrossfader,enabled->{reverseCrossfader=enabled;saveSetting("reverse_crossfader",enabled);applyVol();});
+  addSettingsSection(list,"PITCH");
+  addSettingsRow(list,"Pitch range","±"+pitchRange+"%",()->chooseSetting("Pitch range",
+   new String[]{"±8%","±16%","±50%"},pitchRange==8?0:pitchRange==16?1:2,n->{pitchRange=new int[]{8,16,50}[n];saveSetting("pitch_range",pitchRange);refreshMixerAndSettings();}));
+  addToggleSetting(list,"SYNC mode",beatLockEnabled,enabled->{beatLockEnabled=enabled;saveSetting("beat_lock",enabled);});
+  addToggleSetting(list,"Quantize",quantizeEnabled,enabled->{quantizeEnabled=enabled;saveSetting("quantize",enabled);});
+  addToggleSetting(list,"Slip",slipEnabled,enabled->{slipEnabled=enabled;saveSetting("slip",enabled);});
+  addSettingsSection(list,"LIBRARY");
+  addSettingsRow(list,"Music folder",musicFolder,()->{
+   EditText input=new EditText(this);input.setSingleLine(true);input.setText(musicFolder);
+   new AlertDialog.Builder(this).setTitle("Music folder").setView(input).setNegativeButton("Cancel",null)
+    .setPositiveButton("Save",(d,w)->saveMusicFolder(input)).show();
+  });
+  addSettingsRow(list,"Rescan songs","Refresh the phone library",this::rescanLibrary);
+  setContentView(page);
+ }
+ void addSettingsSection(LinearLayout list,String title){
+  TextView section=new TextView(this);section.setText(title);section.setTextColor(COL(0));
+  section.setTextSize(10);section.setTypeface(Typeface.DEFAULT,Typeface.BOLD);section.setPadding(dp(4),dp(9),0,dp(4));
+  list.addView(section,new LinearLayout.LayoutParams(-1,dp(28)));
+ }
+ void saveMusicFolder(EditText input){
+  String folder=input.getText().toString().trim().replaceAll("[^A-Za-z0-9 _-]","");
+  if(folder.isEmpty()){Toast.makeText(this,"Enter a valid folder name",Toast.LENGTH_SHORT).show();return;}
+  musicFolder=folder;getSharedPreferences("mixer_settings",MODE_PRIVATE).edit().putString("music_folder",folder).apply();
+  showSettings();
+ }
+ void rescanLibrary(){
+  if(!hasLibraryPermission()){Toast.makeText(this,"Allow music access to rescan songs",Toast.LENGTH_SHORT).show();load(-1);return;}
+  int count=0;
+  try(Cursor cursor=getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+   new String[]{MediaStore.Audio.Media._ID},MediaStore.Audio.Media.IS_MUSIC+"!=0",null,null)){
+   if(cursor!=null)count=cursor.getCount();
+  }catch(Exception e){
+   Toast.makeText(this,"Could not rescan the phone library",Toast.LENGTH_LONG).show();return;
+  }
+  Toast.makeText(this,"Library refreshed: "+count+" songs",Toast.LENGTH_LONG).show();
+ }
+ void addToggleSetting(LinearLayout list,String label,boolean checked,java.util.function.Consumer<Boolean> action){
+  addSettingsRow(list,label,checked?"On":"Off",()->{
+   boolean next=!checked;action.accept(next);showSettings();
+  });
+ }
+ void chooseSkin(){
+  chooseSetting("Choose skin",new String[]{"Default","Dark","Light","Blue","Black / Gold"},skinIndex,n->{
+   skinIndex=n;saveSetting("skin",n);refreshMixerAndSettings();
+  });
  }
  LinearLayout fxCenter(){
   LinearLayout center=new LinearLayout(this);center.setOrientation(1);center.setPadding(dp(2),dp(1),dp(2),dp(1));
@@ -745,7 +965,9 @@ public class MainActivity extends Activity {
  LinearLayout deck(final int i){
   LinearLayout d=new LinearLayout(this);d.setGravity(Gravity.CENTER);d.setPadding(dp(2),dp(2),dp(2),dp(2));
   d.setBackground(bg(Color.argb(155,24,28,40)));
-  FaderView tempo=new FaderView(COL(i),value->{pitch[i]=.8f+value/250f;applyPitch(i);updateJogLabel(i);});
+  FaderView tempo=new FaderView(COL(i),value->{
+   pitch[i]=1f+((value-50)/50f)*(pitchRange/100f);applyPitch(i);updateJogLabel(i);
+  });
   tempo.value=50;tempoFaders[i]=tempo;
   FaderView volume=new FaderView(COL(i),value->setChannelLevel(i,value/100f));
   volume.value=Math.round(deckLevel[i]*100);
@@ -757,33 +979,61 @@ public class MainActivity extends Activity {
   TextView volumeText=new TextView(this);volumeText.setText("VOL");volumeText.setTextColor(Color.LTGRAY);volumeText.setTextSize(7);
   volumeBox.addView(volumeText,new LinearLayout.LayoutParams(-1,dp(12)));
   volumeBox.addView(volume,new LinearLayout.LayoutParams(-1,0,1));
-  jog[i]=new TextView(this);jog[i].setTextColor(COL(i));jog[i].setGravity(Gravity.CENTER);
+  jog[i]=new JogTextView();jog[i].setTextColor(Color.BLACK);jog[i].setGravity(Gravity.CENTER);
   jog[i].setTextSize(11);jog[i].setMaxLines(3);updateJogLabel(i);
-  GradientDrawable cir=new GradientDrawable();cir.setShape(GradientDrawable.OVAL);cir.setColor(Color.rgb(25,29,39));cir.setStroke(dp(3),COL(i));
+  GradientDrawable cir=new GradientDrawable();cir.setShape(GradientDrawable.OVAL);cir.setColor(Color.WHITE);
+  cir.setStroke(dp(4),Color.rgb(105,108,115));
   jog[i].setBackground(cir);
-  jog[i].setOnTouchListener(new View.OnTouchListener(){float lastX;
+  jog[i].setOnTouchListener(new View.OnTouchListener(){float lastX,lastY;boolean resumeAfterScratch;
    public boolean onTouch(View v,MotionEvent e){
     if(e.getAction()==MotionEvent.ACTION_DOWN){
-     jogLocked[i]=true;lastX=e.getX();updateJogLabel(i);return true;
+      jogLocked[i]=true;lastX=e.getX();lastY=e.getY();resumeAfterScratch=vinylMode&&isPlaying(i);
+      scratchStartPosition[i]=p[i]==null?0:p[i].getCurrentPosition();
+     if(resumeAfterScratch)p[i].pause();updateJogLabel(i);return true;
     }
     if(e.getAction()==MotionEvent.ACTION_MOVE&&p[i]!=null){
-     float dx=e.getX()-lastX;lastX=e.getX();
-     try{p[i].seekTo(Math.max(0,p[i].getCurrentPosition()+(int)(dx*8)));}catch(IllegalStateException ignored){}
+     float dx=e.getX()-lastX,dy=e.getY()-lastY;lastX=e.getX();lastY=e.getY();
+     try{
+      if(vinylMode)p[i].seekTo(Math.max(0,Math.min(p[i].getDuration(),
+       p[i].getCurrentPosition()+(int)((dx-dy)*scratchSensitivity))));
+      else{pitch[i]=Math.max(1f-pitchRange/100f,Math.min(1f+pitchRange/100f,
+       pitch[i]+(dx-dy)*.0005f));applyPitch(i);updateJogLabel(i);}
+     }catch(IllegalStateException ignored){}
      return true;
     }
     if(e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL){
-     jogLocked[i]=false;updateJogLabel(i);v.performClick();return true;
+     jogLocked[i]=false;
+     if(slipEnabled&&p[i]!=null)p[i].seekTo(scratchStartPosition[i]);
+     if(resumeAfterScratch&&p[i]!=null){p[i].start();applyPitch(i);}
+     updateJogLabel(i);v.performClick();return true;
     }
     return true;
    }});
   jog[i].setOnClickListener(v->{});
+   LinearLayout wheelBox=new LinearLayout(this);wheelBox.setOrientation(1);wheelBox.setGravity(Gravity.CENTER);
+   TextView beatLock=new TextView(this);beatLock.setText(beatLockEnabled?"BEAT LOCK ON":"BEAT LOCK");
+   beatLock.setTextColor(Color.WHITE);beatLock.setTextSize(8);beatLock.setGravity(Gravity.CENTER);
+   beatLock.setOnClickListener(v->{beatLockEnabled=!beatLockEnabled;saveSetting("beat_lock",beatLockEnabled);
+    if(beatLockEnabled)syncDeck(i);beatLock.setText(beatLockEnabled?"BEAT LOCK ON":"BEAT LOCK");});
+   wheelBox.addView(beatLock,new LinearLayout.LayoutParams(-1,dp(15)));
+   wheelBox.addView(jog[i],new LinearLayout.LayoutParams(0,0,1));
+   LinearLayout wheelModes=new LinearLayout(this);wheelModes.setGravity(Gravity.CENTER);
+   Button slip=btn("SLIP",slipEnabled?Color.rgb(35,120,210):Color.rgb(52,57,66));slip.setTextSize(7);
+   slip.setOnClickListener(v->{slipEnabled=!slipEnabled;saveSetting("slip",slipEnabled);
+    slip.setBackground(bg(slipEnabled?Color.rgb(35,120,210):Color.rgb(52,57,66)));});
+   Button quantize=btn("QUANTIZE",quantizeEnabled?Color.rgb(35,120,210):Color.rgb(52,57,66));quantize.setTextSize(7);
+   quantize.setOnClickListener(v->{quantizeEnabled=!quantizeEnabled;saveSetting("quantize",quantizeEnabled);
+    quantize.setBackground(bg(quantizeEnabled?Color.rgb(35,120,210):Color.rgb(52,57,66)));});
+   wheelModes.addView(slip,new LinearLayout.LayoutParams(0,dp(23),1));
+   wheelModes.addView(quantize,new LinearLayout.LayoutParams(0,dp(23),1));
+   wheelBox.addView(wheelModes,new LinearLayout.LayoutParams(-1,dp(23)));
   if(i==0){
    d.addView(tempoBox,new LinearLayout.LayoutParams(dp(27),-1));
-   d.addView(jog[i],new LinearLayout.LayoutParams(0,-1,1));
+    d.addView(wheelBox,new LinearLayout.LayoutParams(0,-1,1));
    d.addView(volumeBox,new LinearLayout.LayoutParams(dp(25),-1));
   }else{
    d.addView(volumeBox,new LinearLayout.LayoutParams(dp(25),-1));
-   d.addView(jog[i],new LinearLayout.LayoutParams(0,-1,1));
+    d.addView(wheelBox,new LinearLayout.LayoutParams(0,-1,1));
    d.addView(tempoBox,new LinearLayout.LayoutParams(dp(27),-1));
   }
   return d;
@@ -791,25 +1041,153 @@ public class MainActivity extends Activity {
  void updateJogLabel(int i){
   if(jog[i]==null)return;
   String bpm=detectedBpm[i]>0?String.format(Locale.US,"%d BPM",detectedBpm[i]):"BPM --";
-  jog[i].setText((jogLocked[i]?"🔒 LOCKED":"◉")+"\n"+bpm+"\n"+String.format(Locale.US,"%+.1f%%",(pitch[i]-1f)*100f));
-  if(tempoFaders[i]!=null){tempoFaders[i].value=Math.max(0,Math.min(100,Math.round((pitch[i]-.8f)*250f)));tempoFaders[i].invalidate();}
+  int position=p[i]==null?0:p[i].getCurrentPosition(),duration=p[i]==null?0:p[i].getDuration();
+  jog[i].setText((jogLocked[i]?"HOLD\n":"")+bpm+"\n"+
+   String.format(Locale.US,"%+.1f%%",(pitch[i]-1f)*100f)+"  KEY --\n"+
+   fmt(position)+" / -"+fmt(Math.max(0,duration-position)));
+  if(jog[i] instanceof JogTextView){
+   JogTextView wheel=(JogTextView)jog[i];if(isPlaying(i)&&!jogLocked[i])wheel.rotation=(wheel.rotation+6f*pitch[i])%360f;wheel.invalidate();
+  }
+  if(tempoFaders[i]!=null){
+   tempoFaders[i].value=Math.max(0,Math.min(100,Math.round(50+(pitch[i]-1f)*50f/(pitchRange/100f))));
+   tempoFaders[i].invalidate();
+  }
  }
  LinearLayout deckButtons(int i){
   LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER);
-  Button cueButton=btn("CUE",COL(i));cueButton.setTextSize(10);
-  cueButton.setOnClickListener(v->{if(p[i]==null)return;if(p[i].isPlaying())p[i].seekTo(cue[i]);
-   else{cue[i]=p[i].getCurrentPosition();Toast.makeText(this,"CUE set "+fmt(cue[i]),Toast.LENGTH_SHORT).show();}});
-  play[i]=btn("▶",Color.rgb(27,139,92));play[i].setTextSize(14);play[i].setOnClickListener(v->toggle(i));
-  Button sync=btn("SYNC",Color.rgb(54,63,79));sync.setTextSize(10);sync.setOnClickListener(v->{
-   if(detectedBpm[i]>0&&detectedBpm[1-i]>0){
-    pitch[i]=Math.max(.8f,Math.min(1.2f,pitch[i]*detectedBpm[1-i]/detectedBpm[i]));
-   }else pitch[i]=pitch[1-i];
-   applyPitch(i);updateJogLabel(i);
+  Button fxButton=btn("FX",Color.rgb(41,47,59));fxButton.setTextSize(9);
+  fxButton.setOnClickListener(v->chooseDeckFx(i));
+  Button cueButton=btn("CUE",Color.rgb(215,217,222));cueButton.setTextColor(Color.BLACK);cueButton.setTextSize(9);
+  Handler cueHandler=new Handler(Looper.getMainLooper());final boolean[] preview={false};
+  Runnable previewStart=()->{
+   if(p[i]!=null&&cue[i]>=0){preview[0]=true;p[i].seekTo(cue[i]);if(!p[i].isPlaying())p[i].start();play[i].setText("⏸");}
+  };
+  cueButton.setOnTouchListener((v,event)->{
+   if(p[i]==null)return false;
+   if(event.getAction()==MotionEvent.ACTION_DOWN){
+    preview[0]=false;cueHandler.postDelayed(previewStart,350);return true;
+   }
+   if(event.getAction()==MotionEvent.ACTION_UP||event.getAction()==MotionEvent.ACTION_CANCEL){
+    cueHandler.removeCallbacks(previewStart);
+    if(preview[0]){p[i].pause();p[i].seekTo(cue[i]);play[i].setText("▶");}
+    else if(p[i].isPlaying()){cue[i]=quantizedPosition(i);Toast.makeText(this,"Cue set "+fmt(cue[i]),Toast.LENGTH_SHORT).show();}
+    else p[i].seekTo(cue[i]);
+    return true;
+   }
+   return true;
   });
-  row.addView(cueButton,new LinearLayout.LayoutParams(0,-1,1));
-  row.addView(play[i],new LinearLayout.LayoutParams(0,-1,1));
-  row.addView(sync,new LinearLayout.LayoutParams(0,-1,1));
+  play[i]=btn("PLAY",Color.rgb(28,112,220));play[i].setTextSize(9);play[i].setOnClickListener(v->toggle(i));
+  Button sync=btn("SYNC",Color.rgb(205,208,214));sync.setTextColor(Color.BLACK);sync.setTextSize(9);
+  sync.setOnClickListener(v->syncDeck(i));
+  Button loop=btn(i==0?"LOOP 4":"LOOP 1/4",Color.rgb(51,58,70));loop.setTextSize(7);
+  loop.setOnClickListener(v->{
+   if(p[i]==null){Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();return;}
+   if(loopArmed[i]){loopArmed[i]=false;loop.setText(i==0?"LOOP 4":"LOOP 1/4");}
+   else{
+    int bpm=detectedBpm[i]>0?detectedBpm[i]:120;
+    loopLengthMs[i]=(long)(60000d/bpm*(i==0?4:.25));loopStartMs[i]=quantizedPosition(i);
+    loopArmed[i]=true;loop.setText("LOOP ON");
+   }
+  });
+  boolean right=i==1;
+  if(right){row.addView(loop,new LinearLayout.LayoutParams(0,-1,1));row.addView(sync,new LinearLayout.LayoutParams(0,-1,1));
+   row.addView(cueButton,new LinearLayout.LayoutParams(0,-1,1));row.addView(play[i],new LinearLayout.LayoutParams(0,-1,1));
+   row.addView(fxButton,new LinearLayout.LayoutParams(0,-1,1));}
+  else{row.addView(fxButton,new LinearLayout.LayoutParams(0,-1,1));row.addView(play[i],new LinearLayout.LayoutParams(0,-1,1));
+   row.addView(cueButton,new LinearLayout.LayoutParams(0,-1,1));row.addView(sync,new LinearLayout.LayoutParams(0,-1,1));
+   row.addView(loop,new LinearLayout.LayoutParams(0,-1,1));}
   return row;
+ }
+ void chooseDeckFx(int deck){
+  String[] effects={"Echo","Flanger","Filter","Reverb"};
+  new AlertDialog.Builder(this).setTitle("Deck "+(deck==0?"A":"B")+" FX")
+   .setItems(effects,(dialog,which)->applyDeckFx(deck,which)).show();
+ }
+ void syncDeck(int deck){
+  if(detectedBpm[deck]>0&&detectedBpm[1-deck]>0){
+   pitch[deck]=Math.max(1f-pitchRange/100f,Math.min(1f+pitchRange/100f,
+    pitch[deck]*detectedBpm[1-deck]/detectedBpm[deck]));
+  }else pitch[deck]=pitch[1-deck];
+  applyPitch(deck);updateJogLabel(deck);
+ }
+ int quantizedPosition(int deck){
+  if(!quantizeEnabled||detectedBpm[deck]<=0||p[deck]==null)return p[deck]==null?0:p[deck].getCurrentPosition();
+  long beat=Math.max(1,60000L/detectedBpm[deck]);
+  return (int)(Math.round(p[deck].getCurrentPosition()/(double)beat)*beat);
+ }
+ void applyDeckFx(int deck,int effect){
+  if(p[deck]==null){Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();return;}
+  if(eqFx[deck]==null){Toast.makeText(this,"Audio effects are not available for this track",Toast.LENGTH_SHORT).show();return;}
+  int band=effect==2?1:effect==0?2:0;
+  int original=eqValues[deck][band];
+  int amount=effect==2?Math.max(0,original-35):Math.min(100,original+25);
+  setEq(deck,band,amount);
+  String[] names={"Echo","Flanger","Filter","Reverb"};
+  Toast.makeText(this,names[effect]+" applied",Toast.LENGTH_SHORT).show();
+  new Handler(Looper.getMainLooper()).postDelayed(()->setEq(deck,band,original),2500);
+ }
+ void addSamplePads(LinearLayout container,boolean right){
+  for(int n=0;n<4;n++){
+   Button pad=btn("",right?Color.rgb(37,103,206):padColors()[n]);
+   pad.setTextSize(8);final int index=n,side=right?1:0;
+   pad.setOnClickListener(v->activatePad(side,index));
+   container.addView(pad,new LinearLayout.LayoutParams(0,dp(28),1));
+  }
+  renderSamplePads(right?1:0);
+ }
+ void renderSamplePads(int side){
+  LinearLayout container=side==0?samplerLeft:samplerRight;
+  if(container==null)return;
+  String[] loops={"16","32","1/2","1/4"};
+  String[] samples={"KICK","SNARE","CLAP","HAT"};
+  String[] fx={"ECHO","FLANGE","FILTER","REVERB"};
+  TextView label=padModeLabels[side];if(label!=null)label.setText(side==1&&padModeIndex[side]==1?
+   "AUTO LOOP":padModes[padModeIndex[side]]);
+  int child=0;
+  for(int n=0;n<container.getChildCount();n++){
+   View view=container.getChildAt(n);if(!(view instanceof Button))continue;
+   Button pad=(Button)view;int index=child++;
+   switch(padModeIndex[side]){
+    case 0:
+     pad.setText(samples[index]);pad.setBackground(bg(padColors()[index]));break;
+    case 1:
+     pad.setText(loops[index]);pad.setBackground(bg(Color.rgb(38,105,212)));break;
+    case 2:
+     pad.setText(hotSet[side][index]?"● CUE "+(index+1):"CUE "+(index+1));pad.setBackground(bg(COL(side)));break;
+    default:
+     pad.setText(fx[index]);pad.setBackground(bg(Color.rgb(58,64,76)));break;
+   }
+  }
+  }
+  int[] padColors(){
+   if(padPalette==1)return new int[]{Color.rgb(255,83,73),Color.rgb(255,174,42),Color.rgb(38,208,161),Color.rgb(49,154,255)};
+   if(padPalette==2)return new int[]{Color.rgb(255,161,123),Color.rgb(245,135,156),Color.rgb(184,143,225),Color.rgb(134,204,161)};
+   if(padPalette==3)return new int[]{Color.rgb(76,80,88),Color.rgb(91,95,103),Color.rgb(106,110,118),Color.rgb(121,125,133)};
+   return new int[]{Color.rgb(235,105,42),Color.rgb(207,49,56),Color.rgb(139,62,185),Color.rgb(49,169,91)};
+  }
+ void activatePad(int deck,int index){
+  if(padModeIndex[deck]==0){
+   ToneGenerator tone=new ToneGenerator(android.media.AudioManager.STREAM_MUSIC,75);
+   int[] tones={ToneGenerator.TONE_PROP_BEEP,ToneGenerator.TONE_DTMF_2,
+    ToneGenerator.TONE_DTMF_5,ToneGenerator.TONE_PROP_ACK};
+   tone.startTone(tones[index],180);
+   new Handler(Looper.getMainLooper()).postDelayed(tone::release,250);
+   return;
+  }
+  if(padModeIndex[deck]==1){
+   if(p[deck]==null){Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();return;}
+   int bpm=detectedBpm[deck]>0?detectedBpm[deck]:120;
+   double beats=index==0?16:index==1?32:index==2?.5:.25;
+   loopStartMs[deck]=quantizedPosition(deck);loopLengthMs[deck]=(long)(60000d/bpm*beats);
+   loopArmed[deck]=true;return;
+  }
+  if(p[deck]==null){Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();return;}
+  if(padModeIndex[deck]==2){
+   if(!hotSet[deck][index]){hot[deck][index]=p[deck].getCurrentPosition();hotSet[deck][index]=true;}
+   else p[deck].seekTo(hot[deck][index]);
+   renderSamplePads(deck);return;
+  }
+  applyDeckFx(deck,index);
  }
  void buildPads(final int i){
   padsBox[i].removeAllViews();
@@ -844,8 +1222,10 @@ public class MainActivity extends Activity {
   else{p[i].start();applyPitch(i);play[i].setText("⏸");}}
  void applyPitch(int i){try{if(p[i]!=null&&p[i].isPlaying())setSpeed(i,pitch[i]);}catch(Exception e){}}
  void setChannelLevel(int i,float value){deckLevel[i]=Math.max(0,Math.min(1,value));applyVol();}
- void applyVol(){for(int i=0;i<2;i++)try{
-  vol[i]=deckLevel[i]*(float)(i==0?Math.cos(crossfade*Math.PI/2):Math.sin(crossfade*Math.PI/2));
+ void applyVol(){float balance=crossfade;
+  if(sharpCrossfader)balance=balance<.45f?0:balance>.55f?1:(balance-.45f)*10;
+  for(int i=0;i<2;i++)try{
+  vol[i]=deckLevel[i]*masterVolume*(float)(i==0?Math.cos(balance*Math.PI/2):Math.sin(balance*Math.PI/2));
   if(p[i]!=null)p[i].setVolume(vol[i],vol[i]);
  }catch(Exception e){}}
  boolean isPlaying(int i){try{return p[i]!=null&&p[i].isPlaying();}catch(IllegalStateException e){return false;}}
@@ -963,5 +1343,10 @@ public class MainActivity extends Activity {
    if(p[i]!=null){p[i].release();p[i]=null;}
   }
   super.onDestroy();
+ }
+ @Override
+ public void onBackPressed(){
+  if(settingsVisible){showMixerScreen();return;}
+  super.onBackPressed();
  }
 }
