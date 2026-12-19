@@ -1,6 +1,9 @@
 package com.wizard.dj;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -13,10 +16,6 @@ import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.media.MediaPlayer;
-import android.media.MediaCodec;
-import android.media.MediaCodecInfo;
-import android.media.MediaFormat;
-import android.media.MediaMuxer;
 import android.media.ToneGenerator;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
@@ -33,12 +32,15 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
+import android.provider.Settings;
+import android.text.InputType;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.Gravity;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -47,7 +49,12 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -65,7 +72,8 @@ public class MainActivity extends Activity {
  private final AtomicBoolean isAlive = new AtomicBoolean(true);
  private static final int REQUEST_AUDIO = 1;
  private static final int REQUEST_WALLPAPER = 2;
- private static final int REQUEST_RECORD_PERMISSION = 3;
+ private static final int REQUEST_VISUALIZER_PERMISSION = 3;
+ private static final int REQUEST_RECORD_PERMISSION = 4;
  private static final int REQUEST_MEDIA_PROJECTION = 5;
  private static final String WALLPAPER_URI = "wallpaper_uri";
  private ImageView wallpaper;
@@ -74,15 +82,17 @@ public class MainActivity extends Activity {
  private MediaProjectionManager projectionManager;
  private MediaProjection mediaProjection;
  private AudioRecord audioRecord;
- private MediaCodec audioEncoder;
- private MediaMuxer audioMuxer;
+ private Mp3Encoder mp3Encoder;
+ private FileOutputStream recordingOutput;
  private ParcelFileDescriptor recordingFile;
  private volatile boolean recording;
  private Uri recordingUri;
  private String recordingName;
- private int muxerTrack=-1;
- private boolean muxerStarted;
  private long recordingStartedAt;
+ private boolean visualizerPermissionAsked;
+ private boolean projectionReceiverRegistered;
+ private TextView unlockError;
+ private int pendingPlayDeck=-1;
  private final Animation recordBlink=new AlphaAnimation(1f,.3f);
  private Intent pendingProjectionData;
  private int pendingProjectionResult;
@@ -95,6 +105,10 @@ public class MainActivity extends Activity {
    }
   }
  };
+ private static final String ACCESS_PREFS="wizarddj_access";
+ private static final String PREF_DEVICE_ID="device_id";
+ private static final String PREF_UNLOCKED="unlocked";
+ private static final String DEVICE_ID_PATTERN="WDJ-[0-9A-F]{4}-[0-9A-F]{4}";
  int COL(int i){return i==0?Color.rgb(0,170,255):Color.rgb(255,40,40);}
  class WaveView extends View{
   int idx;byte[] data=new byte[0];Paint paint=new Paint();
@@ -170,6 +184,114 @@ public class MainActivity extends Activity {
  }
  protected void onCreate(Bundle b){super.onCreate(b);setRequestedOrientation(0);
   getWindow().setFlags(1024,1024);getWindow().getDecorView().setSystemUiVisibility(5894);
+  if(!getSharedPreferences(ACCESS_PREFS,MODE_PRIVATE).getBoolean(PREF_UNLOCKED,false)){
+   showLockedScreen();return;
+  }
+  showMixerScreen();
+ }
+ void showLockedScreen(){
+  LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setGravity(Gravity.CENTER);
+  root.setPadding(28,20,28,20);root.setBackgroundColor(Color.rgb(10,14,24));
+  TextView logo=new TextView(this);logo.setText("WIZARD DJ");logo.setTextColor(Color.CYAN);logo.setTextSize(28);
+  logo.setGravity(Gravity.CENTER);logo.setOnLongClickListener(v->{askForOwnerPassword();return true;});
+  root.addView(logo,new LinearLayout.LayoutParams(-1,72));
+  TextView heading=new TextView(this);heading.setText("DEVICE UNLOCK");heading.setTextColor(Color.WHITE);
+  heading.setGravity(Gravity.CENTER);heading.setTextSize(18);root.addView(heading);
+  TextView idLabel=new TextView(this);idLabel.setText("Your Device ID");idLabel.setTextColor(Color.LTGRAY);
+  idLabel.setGravity(Gravity.CENTER);idLabel.setPadding(0,20,0,4);root.addView(idLabel);
+  TextView idValue=new TextView(this);idValue.setText(getStableDeviceId());idValue.setTextColor(Color.CYAN);
+  idValue.setTextSize(20);idValue.setGravity(Gravity.CENTER);root.addView(idValue);
+  Button copy=btn("COPY DEVICE ID",Color.rgb(48,54,70));copy.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
+  copy.setOnClickListener(v->{ClipboardManager clipboard=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+   clipboard.setPrimaryClip(ClipData.newPlainText("WizardDj Device ID",idValue.getText()));Toast.makeText(this,"Device ID copied",Toast.LENGTH_SHORT).show();});
+  root.addView(copy);
+  EditText codeInput=new EditText(this);codeInput.setSingleLine(true);codeInput.setHint("XXXX-XXXX");
+  codeInput.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+  codeInput.setGravity(Gravity.CENTER);root.addView(codeInput,new LinearLayout.LayoutParams(-1,-2));
+  unlockError=new TextView(this);unlockError.setTextColor(Color.RED);unlockError.setGravity(Gravity.CENTER);
+  root.addView(unlockError,new LinearLayout.LayoutParams(-1,-2));
+  Button unlock=btn("UNLOCK",Color.rgb(0,145,220));unlock.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+  unlock.setOnClickListener(v->{
+   try{
+    String expected=generateUnlockCode(idValue.getText().toString());
+    String entered=codeInput.getText().toString().trim().toUpperCase(Locale.ROOT);
+    if(MessageDigest.isEqual(expected.getBytes(StandardCharsets.US_ASCII),entered.getBytes(StandardCharsets.US_ASCII))){
+     getSharedPreferences(ACCESS_PREFS,MODE_PRIVATE).edit().putBoolean(PREF_UNLOCKED,true).apply();
+     showMixerScreen();
+    }else unlockError.setText("Incorrect unlock code. Check it and try again.");
+   }catch(Exception e){unlockError.setText("Unlock verification is unavailable.");}
+  });
+  root.addView(unlock,new LinearLayout.LayoutParams(-1,-2));
+  TextView contact=new TextView(this);
+  contact.setText("Need an unlock code? Contact WizardDj support on WhatsApp and send your Device ID.");
+  contact.setTextColor(Color.LTGRAY);contact.setGravity(Gravity.CENTER);contact.setPadding(0,24,0,0);
+  root.addView(contact,new LinearLayout.LayoutParams(-1,-2));
+  setContentView(root);
+ }
+ void askForOwnerPassword(){
+  EditText password=new EditText(this);password.setSingleLine(true);
+  password.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+  new AlertDialog.Builder(this).setTitle("Owner access").setView(password)
+   .setNegativeButton("Cancel",null).setPositiveButton("Continue",(dialog,which)->{
+    if(BuildConfig.OWNER_MASTER_PASSWORD.equals(password.getText().toString()))showOwnerGenerator();
+    else Toast.makeText(this,"Incorrect password",Toast.LENGTH_SHORT).show();
+   }).show();
+ }
+ void showOwnerGenerator(){
+  LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(24,18,24,18);
+  root.setBackgroundColor(Color.rgb(10,14,24));
+  TextView heading=new TextView(this);heading.setText("OWNER CODE GENERATOR");heading.setTextColor(Color.CYAN);
+  heading.setTextSize(20);heading.setGravity(Gravity.CENTER);root.addView(heading);
+  EditText customerId=new EditText(this);customerId.setSingleLine(true);customerId.setHint("WDJ-XXXX-XXXX");
+  customerId.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+  root.addView(customerId,new LinearLayout.LayoutParams(-1,-2));
+  TextView output=new TextView(this);output.setTextColor(Color.WHITE);output.setTextSize(22);output.setGravity(Gravity.CENTER);
+  root.addView(output,new LinearLayout.LayoutParams(-1,64));
+  Button generate=btn("GENERATE CODE",Color.rgb(0,145,220));generate.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+  generate.setOnClickListener(v->{
+   try{output.setText(generateUnlockCode(customerId.getText().toString()));}
+   catch(IllegalArgumentException e){output.setText("Enter a valid WDJ-XXXX-XXXX ID");}
+   catch(Exception e){output.setText("Code generation is unavailable");}
+  });
+  root.addView(generate,new LinearLayout.LayoutParams(-1,-2));
+  Button back=btn("BACK",Color.rgb(48,54,70));back.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+  back.setOnClickListener(v->showLockedScreen());root.addView(back,new LinearLayout.LayoutParams(-1,-2));
+  setContentView(root);
+ }
+ String getStableDeviceId(){
+  android.content.SharedPreferences prefs=getSharedPreferences(ACCESS_PREFS,MODE_PRIVATE);
+  String existing=prefs.getString(PREF_DEVICE_ID,null);if(existing!=null)return existing;
+  String androidId=Settings.Secure.getString(getContentResolver(),Settings.Secure.ANDROID_ID);
+  if(androidId==null||androidId.isEmpty())androidId=java.util.UUID.randomUUID().toString();
+  try{
+   byte[] digest=MessageDigest.getInstance("SHA-256")
+    .digest(("com.wizard.dj:"+androidId).getBytes(StandardCharsets.UTF_8));
+   String hex=toHex(digest);
+   String deviceId="WDJ-"+hex.substring(0,4)+"-"+hex.substring(4,8);
+   prefs.edit().putString(PREF_DEVICE_ID,deviceId).apply();return deviceId;
+  }catch(NoSuchAlgorithmException e){throw new IllegalStateException("SHA-256 is unavailable",e);}
+ }
+ String generateUnlockCode(String deviceId)throws Exception{
+  String normalized=deviceId.trim().toUpperCase(Locale.ROOT);
+  if(!normalized.matches(DEVICE_ID_PATTERN))throw new IllegalArgumentException("Invalid device ID");
+  byte[] key=hexToBytes(BuildConfig.UNLOCK_HMAC_SECRET);
+  Mac mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(key,"HmacSHA256"));
+  byte[] digest=mac.doFinal(normalized.getBytes(StandardCharsets.UTF_8));
+  String hex=toHex(digest);
+  return hex.substring(0,4)+"-"+hex.substring(4,8);
+ }
+ byte[] hexToBytes(String hex){
+  if(hex==null||hex.length()!=64||!hex.matches("[0-9a-fA-F]{64}"))throw new IllegalStateException("Invalid app unlock key");
+  byte[] bytes=new byte[hex.length()/2];
+  for(int i=0;i<bytes.length;i++)bytes[i]=(byte)Integer.parseInt(hex.substring(i*2,i*2+2),16);
+  return bytes;
+ }
+ String toHex(byte[] bytes){
+  StringBuilder out=new StringBuilder(bytes.length*2);
+  for(byte value:bytes)out.append(String.format(Locale.US,"%02X",value&0xFF));
+  return out.toString();
+ }
+ protected void showMixerScreen(){
   FrameLayout screen=new FrameLayout(this);
   wallpaper=new ImageView(this);wallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);
   screen.addView(wallpaper,new FrameLayout.LayoutParams(-1,-1));
@@ -205,6 +327,7 @@ public class MainActivity extends Activity {
   IntentFilter projectionFilter=new IntentFilter(MixCaptureService.ACTION_READY);
   if(Build.VERSION.SDK_INT>=33)registerReceiver(projectionServiceReceiver,projectionFilter,Context.RECEIVER_NOT_EXPORTED);
   else registerReceiver(projectionServiceReceiver,projectionFilter,"com.wizard.dj.INTERNAL_BROADCAST",null);
+  projectionReceiverRegistered=true;
   String savedWallpaper=getPreferences(MODE_PRIVATE).getString(WALLPAPER_URI,null);
   if(savedWallpaper!=null)try{wallpaper.setImageURI(Uri.parse(savedWallpaper));}catch(RuntimeException e){
    getPreferences(MODE_PRIVATE).edit().remove(WALLPAPER_URI).apply();
@@ -259,7 +382,19 @@ public class MainActivity extends Activity {
   short[] r=eqFx[deck].getBandLevelRange();short lvl=(short)(r[0]+(r[1]-r[0])*eqValues[deck][band]/100);
   int bands=eqFx[deck].getNumberOfBands();int b=band==0?bands-1:band==1?bands/2:0;
   eqFx[deck].setBandLevel((short)b,lvl);}}catch(Exception e){}}
- void load(int i){loading=i;Intent in=new Intent(Intent.ACTION_OPEN_DOCUMENT);in.setType("audio/*");startActivityForResult(in,REQUEST_AUDIO);}
+ void load(int i){
+  loading=i;
+  if(!hasRecordAudioPermission()&&!visualizerPermissionAsked){
+   visualizerPermissionAsked=true;
+   requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},REQUEST_VISUALIZER_PERMISSION);
+  }else openAudioPicker();
+ }
+ boolean hasRecordAudioPermission(){
+  return Build.VERSION.SDK_INT<23||checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;
+ }
+ void openAudioPicker(){
+  Intent in=new Intent(Intent.ACTION_OPEN_DOCUMENT);in.setType("audio/*");startActivityForResult(in,REQUEST_AUDIO);
+ }
  void chooseWallpaper(){
   Intent in=new Intent(Intent.ACTION_OPEN_DOCUMENT);in.setType("image/*");
   in.addCategory(Intent.CATEGORY_OPENABLE);in.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
@@ -268,7 +403,7 @@ public class MainActivity extends Activity {
  void toggleRecording(){
   if(recording){stopRecording();return;}
   if(Build.VERSION.SDK_INT<29){Toast.makeText(this,"Mix recording requires Android 10 or later",Toast.LENGTH_LONG).show();return;}
-  if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+  if(!hasRecordAudioPermission()){
    requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},REQUEST_RECORD_PERMISSION);
    return;
   }
@@ -280,7 +415,6 @@ public class MainActivity extends Activity {
  }
  void startRecording(int resultCode,Intent data){
   try{
-   muxerStarted=false;muxerTrack=-1;
    mediaProjection=projectionManager.getMediaProjection(resultCode,data);
    android.media.AudioPlaybackCaptureConfiguration captureConfig=
     new android.media.AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
@@ -294,24 +428,18 @@ public class MainActivity extends Activity {
      .setSampleRate(sampleRate).setChannelMask(channelMask).build())
     .setBufferSizeInBytes(bufferSize*2).setAudioPlaybackCaptureConfig(captureConfig).build();
    if(audioRecord.getState()!=AudioRecord.STATE_INITIALIZED)throw new IOException("Could not initialize mix recorder");
-   recordingName="WizardDJ-"+new SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date())+".m4a";
+   mp3Encoder=new Mp3Encoder(sampleRate,2,128);
+   recordingName="WizardDJ-"+new SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date())+".mp3";
    ContentValues values=new ContentValues();
    values.put(MediaStore.Audio.Media.DISPLAY_NAME,recordingName);
-   values.put(MediaStore.Audio.Media.MIME_TYPE,"audio/mp4");
+   values.put(MediaStore.Audio.Media.MIME_TYPE,"audio/mpeg");
    values.put(MediaStore.Audio.Media.RELATIVE_PATH,Environment.DIRECTORY_MUSIC+"/WizardDJ");
    values.put(MediaStore.Audio.Media.IS_PENDING,1);
    recordingUri=getContentResolver().insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,values);
    if(recordingUri==null)throw new IOException("Could not create the recording in Music/WizardDJ");
    recordingFile=getContentResolver().openFileDescriptor(recordingUri,"w");
    if(recordingFile==null)throw new IOException("Could not open the recording file");
-   audioMuxer=new MediaMuxer(recordingFile.getFileDescriptor(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-   MediaFormat format=MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC,sampleRate,2);
-   format.setInteger(MediaFormat.KEY_AAC_PROFILE,MediaCodecInfo.CodecProfileLevel.AACObjectLC);
-   format.setInteger(MediaFormat.KEY_BIT_RATE,128000);
-   format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,16384);
-   audioEncoder=MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
-   audioEncoder.configure(format,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
-   audioEncoder.start();
+   recordingOutput=new FileOutputStream(recordingFile.getFileDescriptor());
    audioRecord.startRecording();
    recording=true;
    recordingStartedAt=System.currentTimeMillis();
@@ -320,13 +448,14 @@ public class MainActivity extends Activity {
    },new Handler(Looper.getMainLooper()));
    recordButton.setEnabled(true);recordButton.setText("■ STOP");
    recordStatus.setTextColor(Color.RED);recordStatus.startAnimation(recordBlink);
-   AudioRecord recorder=audioRecord;MediaCodec encoder=audioEncoder;MediaMuxer muxer=audioMuxer;
-   MediaProjection projection=mediaProjection;Uri destination=recordingUri;ParcelFileDescriptor file=recordingFile;
-   Thread worker=new Thread(()->recordMix(recorder,encoder,muxer,projection,file,destination,sampleRate,bufferSize*2),"WizardDj-MixRecorder");
+   AudioRecord recorder=audioRecord;Mp3Encoder encoder=mp3Encoder;
+   MediaProjection projection=mediaProjection;Uri destination=recordingUri;
+   ParcelFileDescriptor file=recordingFile;FileOutputStream output=recordingOutput;
+   Thread worker=new Thread(()->recordMix(recorder,encoder,projection,file,output,destination,sampleRate),"WizardDj-Mp3Recorder");
    worker.start();
   }catch(Exception e){
-   android.util.Log.e("WizardDj","Could not start mix recording",e);
-   finishCodec(audioEncoder,audioMuxer,audioRecord,recordingFile,mediaProjection,recordingUri,false);
+   android.util.Log.e("WizardDj","Could not start MP3 mix recording",e);
+   finishMp3Recording(mp3Encoder,audioRecord,mediaProjection,recordingFile,recordingOutput,recordingUri,false);
   }
  }
  void stopRecording(){
@@ -336,59 +465,39 @@ public class MainActivity extends Activity {
   try{if(audioRecord!=null&&audioRecord.getRecordingState()==AudioRecord.RECORDSTATE_RECORDING)audioRecord.stop();}
   catch(IllegalStateException e){Toast.makeText(this,"Could not stop the recorder cleanly",Toast.LENGTH_LONG).show();}
  }
- void recordMix(AudioRecord recorder,MediaCodec encoder,MediaMuxer muxer,MediaProjection projection,
-                ParcelFileDescriptor file,Uri destination,int sampleRate,int bufferSize){
-  boolean saved=false;boolean inputDone=false;boolean outputDone=false;long framesCaptured=0;
+ void recordMix(AudioRecord recorder,Mp3Encoder encoder,MediaProjection projection,ParcelFileDescriptor file,
+                FileOutputStream output,Uri destination,int sampleRate){
+  boolean saved=false;boolean wroteMp3Data=false;
   try{
-   MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
-   while(!outputDone){
-    if(!inputDone){
-     int inputIndex=encoder.dequeueInputBuffer(10000);
-     if(inputIndex>=0){
-      ByteBuffer input=encoder.getInputBuffer(inputIndex);
-      if(input==null)throw new IOException("AAC encoder did not provide an input buffer");
-      input.clear();
-      int count=recording?recorder.read(input,input.capacity(),AudioRecord.READ_BLOCKING):-1;
-      if(count<0){
-       if(count<0&&recording)throw new IOException("Audio capture stopped unexpectedly ("+count+")");
-       encoder.queueInputBuffer(inputIndex,0,0,framesCaptured*1000000L/sampleRate,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-       inputDone=true;
-      }else{
-       count-=count%(2*2);
-       input.position(0);input.limit(count);
-       long presentationTimeUs=framesCaptured*1000000L/sampleRate;
-       encoder.queueInputBuffer(inputIndex,0,count,presentationTimeUs,0);
-       framesCaptured+=count/4;
-      }
-     }
+   short[] pcm=new short[8192];
+   byte[] mp3=new byte[pcm.length*5/4+7200];
+   while(recording){
+    int count=recorder.read(pcm,0,pcm.length,AudioRecord.READ_BLOCKING);
+    if(count<0){
+     if(recording)throw new IOException("Internal audio capture stopped ("+count+")");
+     break;
     }
-    int outputIndex=encoder.dequeueOutputBuffer(info,10000);
-    if(outputIndex==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){
-     muxerTrack=muxer.addTrack(encoder.getOutputFormat());muxer.start();muxerStarted=true;
-    }else if(outputIndex>=0){
-     ByteBuffer output=encoder.getOutputBuffer(outputIndex);
-     if(info.size>0&&(info.flags&MediaCodec.BUFFER_FLAG_CODEC_CONFIG)==0){
-      if(!muxerStarted||output==null)throw new IOException("AAC encoder produced invalid output");
-      output.position(info.offset);output.limit(info.offset+info.size);
-      muxer.writeSampleData(muxerTrack,output,info);
-     }
-     outputDone=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;
-     encoder.releaseOutputBuffer(outputIndex,false);
-    }
+    count-=count%2;
+    if(count==0)continue;
+    int encoded=encoder.encode(pcm,count/2,mp3);
+    if(encoded<0)throw new IOException("LAME failed to encode the internal mix ("+encoded+")");
+    if(encoded>0){output.write(mp3,0,encoded);wroteMp3Data=true;}
    }
-   saved=muxerStarted;
+   int flushed=encoder.flush(mp3);
+   if(flushed<0)throw new IOException("LAME could not finalize the MP3 ("+flushed+")");
+   if(flushed>0){output.write(mp3,0,flushed);wroteMp3Data=true;}
+   output.flush();
+   saved=wroteMp3Data;
   }catch(Exception e){
-   android.util.Log.e("WizardDj","Mix recording failed",e);
+   android.util.Log.e("WizardDj","MP3 mix recording failed",e);
   }finally{
-   finishCodec(encoder,muxer,recorder,file,projection,destination,saved);
+   finishMp3Recording(encoder,recorder,projection,file,output,destination,saved);
   }
  }
- void finishCodec(MediaCodec encoder,MediaMuxer muxer,AudioRecord recorder,ParcelFileDescriptor file,
-                  MediaProjection projection,Uri destination,boolean success){
-  if(muxer!=null)try{if(muxerStarted)muxer.stop();}catch(Exception e){success=false;android.util.Log.e("WizardDj","Could not finalize M4A",e);}
-  if(muxer!=null)try{muxer.release();}catch(Exception ignored){}
-  if(encoder!=null)try{encoder.stop();}catch(Exception ignored){}
-  if(encoder!=null)try{encoder.release();}catch(Exception ignored){}
+ void finishMp3Recording(Mp3Encoder encoder,AudioRecord recorder,MediaProjection projection,
+                         ParcelFileDescriptor file,FileOutputStream output,Uri destination,boolean success){
+  if(encoder!=null)try{encoder.close();}catch(Exception ignored){}
+  if(output!=null)try{output.close();}catch(Exception e){success=false;android.util.Log.e("WizardDj","Could not close MP3 recording",e);}
   if(recorder!=null)try{recorder.release();}catch(Exception ignored){}
   if(projection!=null)try{projection.stop();}catch(Exception ignored){}
   if(file!=null)try{file.close();}catch(Exception ignored){}
@@ -399,7 +508,7 @@ public class MainActivity extends Activity {
   if(!success&&destination!=null)getContentResolver().delete(destination,null,null);
   final boolean saved=success;
   runOnUiThread(()->{
-   recording=false;audioRecord=null;audioEncoder=null;audioMuxer=null;recordingFile=null;mediaProjection=null;recordingUri=null;muxerStarted=false;
+   recording=false;audioRecord=null;mp3Encoder=null;recordingOutput=null;recordingFile=null;mediaProjection=null;recordingUri=null;
    recordButton.setEnabled(true);recordButton.setText("REC");
    recordStatus.clearAnimation();recordStatus.setTextColor(Color.LTGRAY);recordStatus.setText("● READY");
    Toast.makeText(this,saved?"Saved to Music/WizardDJ/"+recordingName:"Recording could not be saved",Toast.LENGTH_LONG).show();
@@ -490,7 +599,17 @@ public class MainActivity extends Activity {
    public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
   m.addView(cross,new LinearLayout.LayoutParams(-1,-2));return m;
  }
- void toggle(int i){if(p[i]==null){Toast.makeText(this,"Load first",0).show();return;}
+ void toggle(int i){
+  if(p[i]==null){Toast.makeText(this,"Load first",0).show();return;}
+  if(!hasRecordAudioPermission()&&!visualizerPermissionAsked){
+   visualizerPermissionAsked=true;pendingPlayDeck=i;
+   requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},REQUEST_VISUALIZER_PERMISSION);
+   return;
+  }
+  togglePlayback(i);
+ }
+ void togglePlayback(int i){
+  if(hasRecordAudioPermission()&&vis[i]==null)startAlive(i);
   if(p[i].isPlaying()){p[i].pause();play[i].setText("▶ PLAY");}
   else{p[i].start();applyPitch(i);play[i].setText("⏸ PAUSE");}}
  void applyPitch(int i){try{if(p[i]!=null&&p[i].isPlaying())setSpeed(i,pitch[i]);}catch(Exception e){}}
@@ -561,6 +680,17 @@ public class MainActivity extends Activity {
  @Override
  public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
   super.onRequestPermissionsResult(requestCode,permissions,grantResults);
+  if(requestCode==REQUEST_VISUALIZER_PERMISSION){
+   boolean granted=grantResults.length>0&&grantResults[0]==PackageManager.PERMISSION_GRANTED;
+   if(granted){
+    for(int i=0;i<2;i++)if(p[i]!=null)startAlive(i);
+   }else{
+    Toast.makeText(this,"Live waveforms need audio permission; tracks can still play",Toast.LENGTH_LONG).show();
+   }
+   if(loading>=0)openAudioPicker();
+   if(pendingPlayDeck>=0){int deck=pendingPlayDeck;pendingPlayDeck=-1;togglePlayback(deck);}
+   return;
+  }
   if(requestCode==REQUEST_RECORD_PERMISSION){
    if(grantResults.length>0&&grantResults[0]==PackageManager.PERMISSION_GRANTED){
     for(int i=0;i<2;i++)if(p[i]!=null)startAlive(i);
@@ -574,7 +704,7 @@ public class MainActivity extends Activity {
   isAlive.set(false);
   fxOn=false;
   if(recording)stopRecording();
-  unregisterReceiver(projectionServiceReceiver);
+  if(projectionReceiverRegistered)unregisterReceiver(projectionServiceReceiver);
   for(int i=0;i<2;i++){
    if(vis[i]!=null){vis[i].setEnabled(false);vis[i].release();vis[i]=null;}
    if(eqFx[i]!=null){eqFx[i].release();eqFx[i]=null;}
