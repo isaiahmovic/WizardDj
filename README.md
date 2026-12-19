@@ -1,9 +1,11 @@
 # WizardDj
-A two-deck offline Android DJ mixer with blue/red decks, large jog wheels, live waveforms, channel meters and faders, EQ knobs, hot cues, pitch control, and a crossfader.
+A two-deck offline Android DJ mixer with top-mounted A/B waveforms and track loading, a searchable phone library, responsive jog wheels, tempo and volume faders, pitch control, BPM estimation, deck sync, FX controls, and a bottom-center crossfader. The mixer offers Midnight, Graphite, and Violet skins.
 
-Tap **SET PHOTO** in the library row to choose an image from the device. The app remembers the selected photo between launches.
+Jog wheels scrub while touched and show a locked state for the duration of contact. The AI stems control is intentionally marked unavailable: this app does not yet include a source-separation model or the PCM playback pipeline needed to run one on-device. EQ-based approximations are not presented as separated stems.
 
-The first track load or play requests `RECORD_AUDIO` for live Visualizer waveforms; denying it does not block playback. On Android 10 and newer, tap **REC** and approve Android's playback-capture prompt to record. Recording captures the app's 44.1 kHz stereo output—not the microphone—and encodes real 128 kbps MP3 using LAME. Files are named with the date and time and saved as `.mp3` under `Music/WizardDJ`. The timer and blinking red recording indicator appear while capture is active; tap **STOP** to finalize and show the saved path. Granting permission alone does not start recording.
+Tap **PHOTO** in the top bar to choose an image from the device. The app remembers the selected photo between launches.
+
+The first play requests `RECORD_AUDIO` for live Visualizer waveforms; denying it does not block playback. On Android 10 and newer, tap **REC** and approve Android's playback-capture prompt to record. Recording captures the app's 44.1 kHz stereo output—not the microphone—and encodes real 128 kbps MP3 using LAME. Files are named with the date and time and saved as `.mp3` under `Music/WizardDJ`. The timer and blinking red recording indicator appear while capture is active; tap **STOP** to finalize and show the saved path. Granting permission alone does not start recording.
 
 The native LAME 3.100 library is provided by Maven Central (`com.fpliu.ndk.pkg.prefab.android.21:lame:3.100`) under LGPL-2.0-or-later.
 
