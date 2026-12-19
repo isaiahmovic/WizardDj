@@ -42,7 +42,7 @@ jobs:
               hashlib.sha256,
           ).hexdigest().upper()
           passcode = f"{digest[:4]}-{digest[4:8]}"
-
+print(f"PASSCODE={passcode}")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write(f"## Generated passcode\n\nDevice ID: `{device_id}`\n\nPasscode: `{passcode}`\n")
           PY
