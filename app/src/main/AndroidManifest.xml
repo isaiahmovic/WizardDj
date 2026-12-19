@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <permission
+        android:name="com.wizard.dj.INTERNAL_BROADCAST"
+        android:protectionLevel="signature"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+    <uses-permission android:name="com.wizard.dj.INTERNAL_BROADCAST"/>
     <application android:label="WizardDj" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <service
+            android:name=".MixCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection"/>
         <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
