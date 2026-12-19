@@ -1,0 +1,48 @@
+name: Generate passcode
+
+on:
+  workflow_dispatch:
+    inputs:
+      device_id:
+        description: Device ID (WDJ-XXXX-XXXX)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  generate-passcode:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate passcode
+        env:
+          DEVICE_ID: ${{ inputs.device_id }}
+          UNLOCK_SECRET: ${{ secrets.WIZARDDJ_UNLOCK }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import hmac
+          import os
+          import re
+          import sys
+
+          device_id = os.environ["DEVICE_ID"].strip().upper()
+          secret = os.environ["UNLOCK_SECRET"]
+
+          if not re.fullmatch(r"WDJ-[0-9A-F]{4}-[0-9A-F]{4}", device_id):
+              print("Invalid device ID; expected WDJ-XXXX-XXXX.", file=sys.stderr)
+              sys.exit(1)
+          if not re.fullmatch(r"[0-9a-fA-F]{64}", secret):
+              print("WIZARDDJ_UNLOCK must be a 64-character hexadecimal key.", file=sys.stderr)
+              sys.exit(1)
+
+          digest = hmac.new(
+              bytes.fromhex(secret),
+              device_id.encode("utf-8"),
+              hashlib.sha256,
+          ).hexdigest().upper()
+          passcode = f"{digest[:4]}-{digest[4:8]}"
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write(f"## Generated passcode\n\nDevice ID: `{device_id}`\n\nPasscode: `{passcode}`\n")
+          PY
