@@ -9,8 +9,17 @@ jobs:
      with:
       distribution: temurin
       java-version: 17
-   
+   - uses: android-actions/setup-android@v3
+     with:
+      accept-android-sdk-licenses: true
+      packages: platform-tools platforms;android-34 build-tools;34.0.0 ndk;27.2.12479018 cmake;3.22.1
+   - uses: gradle/actions/setup-gradle@v4
+     with:
+      gradle-version: 8.7
    - run: gradle assembleDebug --no-daemon
+     env:
+      WIZARDDJ_UNLOCK_SECRET: ${{ secrets.WIZARDDJ_UNLOCK_SECRET }}
+      WIZARDDJ_OWNER_PASSWORD: ${{ secrets.WIZARDDJ_OWNER_PASSWORD }}
    - uses: actions/upload-artifact@v4
      with:
       name: WizardDj
