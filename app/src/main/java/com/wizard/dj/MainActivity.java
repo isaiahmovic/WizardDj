@@ -443,7 +443,7 @@ public class MainActivity extends Activity {
    audioRecord.startRecording();
    recording=true;
    recordingStartedAt=System.currentTimeMillis();
-   projection.registerCallback(new MediaProjection.Callback(){
+   mediaProjection.registerCallback(new MediaProjection.Callback(){
     @Override public void onStop(){runOnUiThread(()->{if(recording)stopRecording();});}
    },new Handler(Looper.getMainLooper()));
    recordButton.setEnabled(true);recordButton.setText("■ STOP");
