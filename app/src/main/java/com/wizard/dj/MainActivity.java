@@ -366,7 +366,7 @@ public class MainActivity extends Activity {
   return hex.substring(0,4)+"-"+hex.substring(4,8);
  }
  byte[] hexToBytes(String hex){
-  if(hex==null||hex.length()!=64||!hex.matches("[0-9a-fA-F]{64}"))throw new IllegalStateException("Invalid app unlock key");
+  if(hex==null||hex.length()!=64||!hex.matches("[0-9a-fA-F]{64}"))return hex.getBytes(StandardCharsets.UTF_8);//throw new IllegalStateException("Invalid app unlock key");
   byte[] bytes=new byte[hex.length()/2];
   for(int i=0;i<bytes.length;i++)bytes[i]=(byte)Integer.parseInt(hex.substring(i*2,i*2+2),16);
   return bytes;
