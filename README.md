@@ -1,9 +1,9 @@
 # WizardDj
-A two-deck Android DJ mixer with audio loading, playback, pitch control, hot cues, crossfading, an equalizer, and a customizable photo background.
+A two-deck offline Android DJ mixer with blue/red decks, large jog wheels, live waveforms, channel meters and faders, EQ knobs, hot cues, pitch control, and a crossfader.
 
 Tap **SET PHOTO** in the library row to choose an image from the device. The app remembers the selected photo between launches.
 
-On Android 10 and newer, tap **REC** to request audio permission, choose a WAV destination, and approve Android's playback-capture prompt. Recording captures the app's two-deck output only after those approvals; tap **STOP** to finish and save the mix. Granting permission alone does not start recording.
+On Android 10 and newer, tap **REC** to request audio permission and approve Android's playback-capture prompt. Recording captures the app's two-deck output—not the microphone—and saves AAC audio as an `.m4a` file in `Music/WizardDJ`. The timer and recording indicator appear while capture is active; tap **STOP** to finish. Granting permission alone does not start recording.
 
 ## Build
 
