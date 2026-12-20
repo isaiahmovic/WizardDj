@@ -270,7 +270,7 @@ public class MainActivity extends Activity {
  protected void onCreate(Bundle b){super.onCreate(b);setRequestedOrientation(0);
   getWindow().setFlags(1024,1024);getWindow().getDecorView().setSystemUiVisibility(5894);
   if(!getSharedPreferences(ACCESS_PREFS,MODE_PRIVATE).getBoolean(PREF_UNLOCKED,false)){
-   showLockedScreen();return;
+   showMixerScreen();return;
   }
   showMixerScreen();
  }
