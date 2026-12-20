@@ -297,7 +297,7 @@ public class MainActivity extends Activity {
  protected void onCreate(Bundle b){super.onCreate(b);setRequestedOrientation(0);
   getWindow().setFlags(1024,1024);getWindow().getDecorView().setSystemUiVisibility(5894);
   if(!getSharedPreferences(ACCESS_PREFS,MODE_PRIVATE).getBoolean(PREF_UNLOCKED,false)){
-   showMixerScreen();return;
+    try{showMixerScreen();}catch(Throwable e){TextView t=new TextView(this);t.setText(e.toString());setContentView(t);}return;
   }
   showMixerScreen();
  }
