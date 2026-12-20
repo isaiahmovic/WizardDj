@@ -1,6 +1,11 @@
 # WizardDj
 A landscape, two-deck offline Android DJ mixer. The mixer has a centered **ISAIAH MOVIC** wordmark, A/B track controls and stacked waveforms, circular jog wheels, pitch and volume faders, beat lock, cue preview, beat loops, sampler tone pads, crossfader, and a persistent settings page. The default look is a black/charcoal interface with white jog wheels, blue play controls, and colored sampler pads; Dark, Light, Blue, and Black / Gold palettes are also available.
 
+Open **SETTINGS > Samples** to manage eight manual sample pads. Long-press a pad to import an MP3 or WAV from the phone. Imported files are copied into app-private storage, so they remain available after restarting the app. Tap a loaded pad to trigger it over the decks; use the Samples manager to rename, replace, delete, set volume, or enable loop playback.
+
+Deck playback continues when the app is minimized or the screen is off. The playback notification provides play/pause and next-deck controls.
+
+Jog wheels scrub while touched and show a locked state for the duration of contact. The AI stems control is intentionally marked unavailable: this app does not yet include a source-separation model or the PCM playback pipeline needed to run one on-device. EQ-based approximations are not presented as separated stems.
 Jog wheels scratch while touched and resume playback on release; Slip restores the original position. Bottom CUE sets a point during playback, jumps to it on tap while paused, and previews from it while held. The four lower pads on each side switch between sampler tones, beat loops, hot cues, and deck EQ effects. Android's MediaPlayer backend does not provide production-grade Echo/Flanger/Reverb processing, key detection, headphone cue routing, or low-latency control.
 
 The settings page persists the supported skin, accent/waveform/jog colors, pitch range, scratch sensitivity, vinyl/slip/quantize modes, crossfader curve/reverse, MP3 quality, and recording folder. Four-deck playback and WAV/AAC recording are not implemented; selecting those recording formats is rejected rather than silently producing the wrong file type. 4-deck mode is shown as unavailable.

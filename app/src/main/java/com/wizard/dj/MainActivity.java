@@ -44,6 +44,7 @@ import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
 import android.widget.Button;
 import android.widget.ArrayAdapter;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -58,6 +59,8 @@ import android.text.Editable;
 
 import java.io.IOException;
 import java.io.FileOutputStream;
+import java.io.File;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -151,12 +154,36 @@ public class MainActivity extends Activity {
  private final Animation recordBlink=new AlphaAnimation(1f,.3f);
  private Intent pendingProjectionData;
  private int pendingProjectionResult;
+ private static final int REQUEST_SAMPLE = 7;
+ private static final String SAMPLE_PREFS="wizarddj_samples";
+ private int pendingSample=-1;
+ private final MediaPlayer[] samplePlayers=new MediaPlayer[8];
+ private final String[] sampleNames=new String[8];
+ private final String[] sampleFiles=new String[8];
+ private final int[] sampleVolumes=new int[8];
+ private final boolean[] sampleLoops=new boolean[8];
+ private Button[] sampleButtons=new Button[8];
  private final BroadcastReceiver projectionServiceReceiver=new BroadcastReceiver(){
   @Override public void onReceive(Context context,Intent intent){
    if(pendingProjectionData!=null){
     Intent projectionData=pendingProjectionData;
     pendingProjectionData=null;
     startRecording(pendingProjectionResult,projectionData);
+   }
+  }
+ };
+ private boolean playbackReceiverRegistered;
+ private final BroadcastReceiver playbackReceiver=new BroadcastReceiver(){
+  @Override public void onReceive(Context context,Intent intent){
+   if(PlaybackControlService.ACTION_PLAY_PAUSE.equals(intent.getAction())){
+    int deck=isPlaying(0)?0:isPlaying(1)?1:-1;
+    if(deck<0)deck=p[0]!=null?0:p[1]!=null?1:-1;
+    if(deck>=0)toggle(deck);
+   }else if(PlaybackControlService.ACTION_NEXT.equals(intent.getAction())){
+    int playing=isPlaying(0)?0:isPlaying(1)?1:-1;
+    if(playing>=0&&p[1-playing]!=null){p[playing].pause();play[playing].setText("▶");togglePlayback(1-playing);}
+    else if(p[0]!=null)togglePlayback(0);
+    else if(p[1]!=null)togglePlayback(1);
    }
   }
  };
@@ -383,6 +410,21 @@ public class MainActivity extends Activity {
   settingsVisible=false;
   root.setBackgroundColor(skinBackgrounds[skinIndex]);mixerRoot=root;
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
+  TextView top=new TextView(this);top.setText("WIZARD DJ");top.setTextColor(Color.WHITE);top.setTextSize(14);
+  header.addView(top,new LinearLayout.LayoutParams(0,-2,1));
+  Button skinButton=btn("SKIN",Color.rgb(53,61,77));skinButton.setTextSize(10);
+   skinButton.setOnClickListener(v->chooseSettings());header.addView(skinButton,new LinearLayout.LayoutParams(dp(64),dp(30)));
+  Button libraryButton=btn("LIBRARY",Color.rgb(53,61,77));libraryButton.setTextSize(10);
+  libraryButton.setOnClickListener(v->load(-1));header.addView(libraryButton,new LinearLayout.LayoutParams(dp(72),dp(30)));
+  recordStatus=new TextView(this);recordStatus.setText("● READY");recordStatus.setTextColor(Color.LTGRAY);recordStatus.setGravity(Gravity.CENTER);
+  header.addView(recordStatus,new LinearLayout.LayoutParams(dp(64),-2));
+  Button photo=btn("PHOTO",Color.rgb(53,61,77));photo.setTextSize(10);
+  photo.setOnClickListener(v->chooseWallpaper());header.addView(photo,new LinearLayout.LayoutParams(dp(58),dp(30)));
+  recordButton=btn("REC",Color.rgb(170,35,45));
+  recordButton.setTextSize(10);recordButton.setOnClickListener(v->toggleRecording());
+  header.addView(recordButton,new LinearLayout.LayoutParams(dp(48),dp(30)));
+  root.addView(header,new LinearLayout.LayoutParams(-1,dp(28)));
+  LinearLayout tracks=new LinearLayout(this);tracks.setOrientation(LinearLayout.HORIZONTAL);
   Button loadA=btn("▣",Color.rgb(42,48,60));loadA.setContentDescription("Load song to Deck A");
   loadA.setOnClickListener(v->load(0));header.addView(loadA,new LinearLayout.LayoutParams(dp(38),dp(32)));
   title[0]=new TextView(this);title[0].setText("No track loaded");title[0].setTextColor(skinTextColor());
@@ -739,6 +781,164 @@ public class MainActivity extends Activity {
   b.setBackground(bg(c));b.setMinHeight(dp(30));b.setMinimumHeight(dp(30));
   b.setPadding(dp(3),0,dp(3),0);b.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));return b;
  }
+  void chooseSettings(){
+   new AlertDialog.Builder(this).setTitle("Settings")
+    .setItems(new String[]{"Skin","Photo","Samples"},(dialog,which)->{
+     if(which==0)chooseSkin();
+     else if(which==1)chooseWallpaper();
+     else showSamplesManager();
+    }).setNegativeButton("Close",null).show();
+  }
+  void loadSamples(){
+   android.content.SharedPreferences prefs=getSharedPreferences(SAMPLE_PREFS,MODE_PRIVATE);
+   for(int i=0;i<8;i++){
+    sampleNames[i]=prefs.getString("name_"+i,"Sample "+(i+1));
+    sampleFiles[i]=prefs.getString("file_"+i,null);
+    sampleVolumes[i]=prefs.getInt("volume_"+i,100);
+    sampleLoops[i]=prefs.getBoolean("loop_"+i,false);
+   }
+   refreshSampleButtons();
+  }
+  void refreshSampleButtons(){
+   for(int i=0;i<8;i++)if(sampleButtons[i]!=null){
+    boolean loaded=sampleFiles[i]!=null&&new File(getFilesDir(),"samples/"+sampleFiles[i]).exists();
+    sampleButtons[i].setText(loaded?sampleNames[i]:"S"+(i+1));
+    sampleButtons[i].setBackground(bg(loaded?Color.rgb(0,145,220):Color.rgb(62,68,82)));
+   }
+  }
+  void pickSample(int index){
+   pendingSample=index;
+   Intent in=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+   in.setType("audio/*");in.addCategory(Intent.CATEGORY_OPENABLE);
+   in.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+   startActivityForResult(in,REQUEST_SAMPLE);
+  }
+  void saveSample(int index,Uri uri){
+   String sourceName=uri.getLastPathSegment();
+   if(sourceName==null||sourceName.trim().isEmpty())sourceName="sample_"+(index+1)+".audio";
+   String lower=sourceName.toLowerCase(Locale.ROOT);
+   String extension=".audio";
+   if(lower.endsWith(".mp3"))extension=".mp3";
+   else if(lower.endsWith(".wav"))extension=".wav";
+   String fileName="sample_"+(index+1)+extension;
+   File dir=new File(getFilesDir(),"samples");if(!dir.exists())dir.mkdirs();
+   File destination=new File(dir,fileName);
+   try(InputStream in=getContentResolver().openInputStream(uri);
+       FileOutputStream out=new FileOutputStream(destination)){
+    if(in==null)throw new IOException("Could not open selected audio");
+    byte[] buffer=new byte[8192];int count;
+    while((count=in.read(buffer))!=-1)out.write(buffer,0,count);
+    String base=sourceName;
+    int slash=Math.max(base.lastIndexOf('/'),base.lastIndexOf('\\'));
+    if(slash>=0)base=base.substring(slash+1);
+    int dot=base.lastIndexOf('.');
+    if(dot>0)base=base.substring(0,dot);
+    if(base.trim().isEmpty())base="Sample "+(index+1);
+    sampleNames[index]=base.trim();sampleFiles[index]=fileName;
+    if(sampleVolumes[index]==0)sampleVolumes[index]=100;
+    if(samplePlayers[index]!=null){samplePlayers[index].release();samplePlayers[index]=null;}
+    saveSamplePrefs(index);
+    refreshSampleButtons();
+    Toast.makeText(this,"Saved permanently: "+sampleNames[index],Toast.LENGTH_LONG).show();
+   }catch(Exception e){
+    Toast.makeText(this,"Could not import this MP3/WAV",Toast.LENGTH_LONG).show();
+   }
+  }
+  void saveSamplePrefs(int index){
+   getSharedPreferences(SAMPLE_PREFS,MODE_PRIVATE).edit()
+    .putString("name_"+index,sampleNames[index])
+    .putString("file_"+index,sampleFiles[index])
+    .putInt("volume_"+index,sampleVolumes[index])
+    .putBoolean("loop_"+index,sampleLoops[index]).apply();
+  }
+  void playSample(int index){
+   if(sampleFiles[index]==null||!new File(getFilesDir(),"samples/"+sampleFiles[index]).exists()){
+    Toast.makeText(this,"Long-press this pad to load an MP3 or WAV",Toast.LENGTH_SHORT).show();
+    return;
+   }
+   try{
+    MediaPlayer player=samplePlayers[index];
+    if(player==null){
+     player=new MediaPlayer();
+     player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+      .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+     player.setDataSource(new File(getFilesDir(),"samples/"+sampleFiles[index]).getAbsolutePath());
+     player.prepare();
+     samplePlayers[index]=player;
+    }
+    float volume=sampleVolumes[index]/100f;
+    player.setVolume(volume,volume);player.setLooping(sampleLoops[index]);
+    if(player.isPlaying())player.seekTo(0);
+    else{player.seekTo(0);player.start();}
+   }catch(Exception e){
+    if(samplePlayers[index]!=null){samplePlayers[index].release();samplePlayers[index]=null;}
+    Toast.makeText(this,"Could not play "+sampleNames[index],Toast.LENGTH_SHORT).show();
+   }
+  }
+  void showSamplesManager(){
+   ScrollView scroll=new ScrollView(this);
+   LinearLayout content=new LinearLayout(this);content.setOrientation(1);content.setPadding(dp(12),dp(8),dp(12),dp(8));
+   scroll.addView(content,new FrameLayout.LayoutParams(-1,-2));
+   for(int i=0;i<8;i++){
+    final int index=i;
+    LinearLayout row=new LinearLayout(this);row.setOrientation(1);row.setPadding(dp(4),dp(6),dp(4),dp(6));
+    TextView title=new TextView(this);title.setText((i+1)+". "+sampleNames[i]);title.setTextColor(Color.WHITE);title.setTextSize(13);
+    title.setOnClickListener(v->renameSample(index));row.addView(title,new LinearLayout.LayoutParams(-1,-2));
+    LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);
+    Button replace=btn("REPLACE",Color.rgb(53,61,77));replace.setTextSize(9);replace.setOnClickListener(v->pickSample(index));
+    controls.addView(replace,new LinearLayout.LayoutParams(dp(74),dp(32)));
+    CheckBox loop=new CheckBox(this);loop.setText("Loop");loop.setTextColor(Color.LTGRAY);loop.setChecked(sampleLoops[index]);
+    loop.setOnCheckedChangeListener((button,checked)->{sampleLoops[index]=checked;saveSamplePrefs(index);
+     if(samplePlayers[index]!=null)samplePlayers[index].setLooping(checked);});
+    controls.addView(loop,new LinearLayout.LayoutParams(dp(70),-2));
+    Button delete=btn("DELETE",Color.rgb(170,35,45));delete.setTextSize(9);delete.setOnClickListener(v->deleteSample(index));
+    controls.addView(delete,new LinearLayout.LayoutParams(dp(70),dp(32)));
+    row.addView(controls,new LinearLayout.LayoutParams(-1,-2));
+    TextView volumeLabel=new TextView(this);volumeLabel.setText("Volume "+sampleVolumes[index]+"%");
+    volumeLabel.setTextColor(Color.LTGRAY);volumeLabel.setTextSize(9);row.addView(volumeLabel);
+    SeekBar volume=new SeekBar(this);volume.setMax(100);volume.setProgress(sampleVolumes[index]);
+    styleSeekBar(volume,Color.rgb(0,145,220));
+    volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+     public void onProgressChanged(SeekBar bar,int value,boolean fromUser){
+      sampleVolumes[index]=value;volumeLabel.setText("Volume "+value+"%");
+      if(fromUser)saveSamplePrefs(index);
+      if(samplePlayers[index]!=null){float v=value/100f;samplePlayers[index].setVolume(v,v);}
+     }
+     public void onStartTrackingTouch(SeekBar bar){}
+     public void onStopTrackingTouch(SeekBar bar){}
+    });
+    row.addView(volume,new LinearLayout.LayoutParams(-1,dp(28)));
+    content.addView(row,new LinearLayout.LayoutParams(-1,-2));
+   }
+   new AlertDialog.Builder(this).setTitle("Settings > Samples").setView(scroll)
+    .setNeutralButton("RENAME SELECTED",null).setNegativeButton("Close",null).show();
+  }
+  void renameSample(int index){
+   EditText input=new EditText(this);input.setText(sampleNames[index]);input.setSelection(input.getText().length());
+   new AlertDialog.Builder(this).setTitle("Rename sample").setView(input)
+    .setPositiveButton("SAVE",(dialog,which)->{
+     String name=input.getText().toString().trim();if(name.isEmpty())return;
+     sampleNames[index]=name;saveSamplePrefs(index);refreshSampleButtons();
+     showSamplesManager();
+    }).setNegativeButton("Cancel",null).show();
+  }
+  void deleteSample(int index){
+   new AlertDialog.Builder(this).setTitle("Delete "+sampleNames[index]+"?")
+    .setMessage("This removes the saved sample from the app.")
+    .setPositiveButton("DELETE",(dialog,which)->{
+     if(samplePlayers[index]!=null){samplePlayers[index].release();samplePlayers[index]=null;}
+     if(sampleFiles[index]!=null){new File(getFilesDir(),"samples/"+sampleFiles[index]).delete();}
+     sampleNames[index]="Sample "+(index+1);sampleFiles[index]=null;sampleVolumes[index]=100;sampleLoops[index]=false;
+     getSharedPreferences(SAMPLE_PREFS,MODE_PRIVATE).edit()
+      .remove("name_"+index).remove("file_"+index).remove("volume_"+index).remove("loop_"+index).apply();
+     refreshSampleButtons();showSamplesManager();
+    }).setNegativeButton("Cancel",null).show();
+  }
+ void chooseSkin(){
+  String[] skins={"Midnight","Graphite","Violet"};
+  new AlertDialog.Builder(this).setTitle("Choose skin").setSingleChoiceItems(skins,skinIndex,(dialog,which)->{
+   skinIndex=which;if(mixerRoot!=null)mixerRoot.setBackgroundColor(skinBackgrounds[skinIndex]);dialog.dismiss();
+   }).show();}
  void loadSettings(){
   android.content.SharedPreferences prefs=getSharedPreferences("mixer_settings",MODE_PRIVATE);
   skinIndex=prefs.getInt("skin",0);accentColor=prefs.getInt("accent",Color.rgb(40,150,255));
@@ -898,7 +1098,7 @@ public class MainActivity extends Activity {
    boolean next=!checked;action.accept(next);showSettings();
   });
  }
- void chooseSkin(){
+ void chooseSkin2(){
   chooseSetting("Choose skin",new String[]{"Default","Dark","Light","Blue","Black / Gold"},skinIndex,n->{
    skinIndex=n;saveSetting("skin",n);refreshMixerAndSettings();
   });
@@ -940,7 +1140,20 @@ public class MainActivity extends Activity {
   TextView stems=new TextView(this);stems.setText("AI STEMS  •  MODEL REQUIRED");stems.setTextColor(Color.LTGRAY);stems.setTextSize(8);
   stems.setGravity(Gravity.CENTER);stems.setOnClickListener(v->Toast.makeText(this,
    "On-device stem separation is not available until a compatible model and audio pipeline are added.",Toast.LENGTH_LONG).show());
-  center.addView(stems,new LinearLayout.LayoutParams(-1,dp(14)));
+   LinearLayout sampleRow=new LinearLayout(this);sampleRow.setGravity(Gravity.CENTER_VERTICAL);
+   TextView sampleLabel=new TextView(this);sampleLabel.setText("SAMPLES");sampleLabel.setTextColor(Color.WHITE);sampleLabel.setTextSize(7);
+   sampleLabel.setGravity(Gravity.CENTER);sampleRow.addView(sampleLabel,new LinearLayout.LayoutParams(dp(44),-2));
+   for(int n=0;n<8;n++){
+    final int sampleIndex=n;
+    Button pad=btn("S"+(n+1),Color.rgb(62,68,82));pad.setTextSize(8);
+    pad.setMinHeight(dp(20));pad.setMinimumHeight(dp(20));
+    pad.setOnClickListener(v->playSample(sampleIndex));
+    pad.setOnLongClickListener(v->{pickSample(sampleIndex);return true;});
+    sampleButtons[n]=pad;sampleRow.addView(pad,new LinearLayout.LayoutParams(0,dp(20),1));
+   }
+   center.addView(stems,new LinearLayout.LayoutParams(-1,dp(14)));
+   center.addView(sampleRow,new LinearLayout.LayoutParams(-1,dp(22)));
+   refreshSampleButtons();
   return center;
  }
  void updateMiddleLabel(TextView label,int deck){
@@ -1219,7 +1432,20 @@ public class MainActivity extends Activity {
  void togglePlayback(int i){
   if(hasRecordAudioPermission()&&vis[i]==null)startAlive(i);
   if(p[i].isPlaying()){p[i].pause();play[i].setText("▶");}
-  else{p[i].start();applyPitch(i);play[i].setText("⏸");}}
+  else{p[i].start();applyPitch(i);play[i].setText("⏸");}
+  updatePlaybackNotification();
+ }
+ void updatePlaybackNotification(){
+  int playing=isPlaying(0)?0:isPlaying(1)?1:-1;
+  boolean anyPlaying=playing>=0;
+  String titleNotif=playing>=0?(title[playing]==null?"WizardDj":title[playing].getText().toString()):"WizardDj";
+  Intent intent=new Intent(this,PlaybackControlService.class);
+  intent.setAction(PlaybackControlService.ACTION_UPDATE);
+  intent.putExtra("title",titleNotif);intent.putExtra("playing",anyPlaying);
+  if(Build.VERSION.SDK_INT>=26){
+   startForegroundService(intent);
+  }else startService(intent);
+ }
  void applyPitch(int i){try{if(p[i]!=null&&p[i].isPlaying())setSpeed(i,pitch[i]);}catch(Exception e){}}
  void setChannelLevel(int i,float value){deckLevel[i]=Math.max(0,Math.min(1,value));applyVol();}
  void applyVol(){float balance=crossfade;
@@ -1245,6 +1471,17 @@ public class MainActivity extends Activity {
   }}catch(Exception e){}}).start();
  }
  protected void onActivityResult(int r,int res,Intent data){super.onActivityResult(r,res,data);
+   if(r==REQUEST_SAMPLE){
+    if(res==RESULT_OK&&data!=null&&data.getData()!=null&&pendingSample>=0){
+     Uri sampleUri=data.getData();
+     try{
+      getContentResolver().takePersistableUriPermission(sampleUri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+     }catch(Exception ignored){}
+     saveSample(pendingSample,sampleUri);
+    }
+    pendingSample=-1;
+    return;
+   }
   if(r==REQUEST_WALLPAPER){
    if(res==RESULT_OK&&data!=null&&data.getData()!=null){
     Uri imageUri=data.getData();
@@ -1335,6 +1572,9 @@ public class MainActivity extends Activity {
  protected void onDestroy(){
   isAlive.set(false);
   fxOn=false;
+  if(playbackReceiverRegistered){try{unregisterReceiver(playbackReceiver);}catch(Exception ignored){}}
+  stopService(new Intent(this,PlaybackControlService.class));
+  for(int i=0;i<samplePlayers.length;i++)if(samplePlayers[i]!=null){samplePlayers[i].release();samplePlayers[i]=null;}
   if(recording)stopRecording();
   if(projectionReceiverRegistered)unregisterReceiver(projectionServiceReceiver);
   for(int i=0;i<2;i++){
