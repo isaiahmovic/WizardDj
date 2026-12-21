@@ -1,4 +1,4 @@
-package com.wizard.dj;//x
+package com.wizard.dj;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -146,7 +146,6 @@ public class MainActivity extends Activity {
  private long recordingStartedAt;
  private boolean visualizerPermissionAsked;
  private boolean projectionReceiverRegistered;
- private TextView unlockError;
  private int pendingPlayDeck=-1;
  private final Animation recordBlink=new AlphaAnimation(1f,.3f);
  private Intent pendingProjectionData;
@@ -160,10 +159,6 @@ public class MainActivity extends Activity {
    }
   }
  };
- private static final String ACCESS_PREFS="wizarddj_access";
- private static final String PREF_DEVICE_ID="device_id";
- private static final String PREF_UNLOCKED="unlocked";
- private static final String DEVICE_ID_PATTERN="WDJ-[0-9A-F]{4}-[0-9A-F]{4}";
  int COL(int i){return i==0?accentColor:Color.rgb(255,91,112);}
  int skinTextColor(){return skinIndex==2?Color.rgb(24,26,30):Color.WHITE;}
  int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
@@ -269,114 +264,9 @@ public class MainActivity extends Activity {
  }
  protected void onCreate(Bundle b){super.onCreate(b);setRequestedOrientation(0);
   getWindow().setFlags(1024,1024);getWindow().getDecorView().setSystemUiVisibility(5894);
-  if(!getSharedPreferences(ACCESS_PREFS,MODE_PRIVATE).getBoolean(PREF_UNLOCKED,false)){
-   showMixerScreen();return;
-  }
   showMixerScreen();
  }
- void showLockedScreen(){
-  LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setGravity(Gravity.CENTER);
-  root.setPadding(28,20,28,20);root.setBackgroundColor(Color.rgb(10,14,24));
-  TextView logo=new TextView(this);logo.setText("WIZARD DJ");logo.setTextColor(Color.CYAN);logo.setTextSize(28);
-  logo.setGravity(Gravity.CENTER);logo.setOnLongClickListener(v->{askForOwnerPassword();return true;});
-  root.addView(logo,new LinearLayout.LayoutParams(-1,72));
-  TextView heading=new TextView(this);heading.setText("DEVICE UNLOCK");heading.setTextColor(Color.WHITE);
-  heading.setGravity(Gravity.CENTER);heading.setTextSize(18);root.addView(heading);
-  TextView idLabel=new TextView(this);idLabel.setText("Your Device ID");idLabel.setTextColor(Color.LTGRAY);
-  idLabel.setGravity(Gravity.CENTER);idLabel.setPadding(0,20,0,4);root.addView(idLabel);
-  TextView idValue=new TextView(this);idValue.setText(getStableDeviceId());idValue.setTextColor(Color.CYAN);
-  idValue.setTextSize(20);idValue.setGravity(Gravity.CENTER);root.addView(idValue);
-  Button copy=btn("COPY DEVICE ID",Color.rgb(48,54,70));copy.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
-  copy.setOnClickListener(v->{ClipboardManager clipboard=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
-   clipboard.setPrimaryClip(ClipData.newPlainText("WizardDj Device ID",idValue.getText()));Toast.makeText(this,"Device ID copied",Toast.LENGTH_SHORT).show();});
-  root.addView(copy);
-  EditText codeInput=new EditText(this);codeInput.setSingleLine(true);codeInput.setHint("XXXX-XXXX");
-  codeInput.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-  codeInput.setGravity(Gravity.CENTER);root.addView(codeInput,new LinearLayout.LayoutParams(-1,-2));
-  unlockError=new TextView(this);unlockError.setTextColor(Color.RED);unlockError.setGravity(Gravity.CENTER);
-  root.addView(unlockError,new LinearLayout.LayoutParams(-1,-2));
-  Button unlock=btn("UNLOCK",Color.rgb(0,145,220));unlock.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
-  unlock.setOnClickListener(v->{
-   try{
-    String expected=generateUnlockCode(idValue.getText().toString());
-    String entered=codeInput.getText().toString().trim().toUpperCase(Locale.ROOT);
-    if(MessageDigest.isEqual(expected.getBytes(StandardCharsets.US_ASCII),entered.getBytes(StandardCharsets.US_ASCII))){
-     getSharedPreferences(ACCESS_PREFS,MODE_PRIVATE).edit().putBoolean(PREF_UNLOCKED,true).apply();
-     showMixerScreen();
-    }else unlockError.setText("Incorrect unlock code. Check it and try again.");
-   }catch(Exception e){unlockError.setText("Unlock verification is unavailable.");}
-  });
-  root.addView(unlock,new LinearLayout.LayoutParams(-1,-2));
-  TextView contact=new TextView(this);
-  contact.setText("Need an unlock code? Contact WizardDj support on WhatsApp and send your Device ID.");
-  contact.setTextColor(Color.LTGRAY);contact.setGravity(Gravity.CENTER);contact.setPadding(0,24,0,0);
-  root.addView(contact,new LinearLayout.LayoutParams(-1,-2));
-  setContentView(root);
- }
- void askForOwnerPassword(){
-  EditText password=new EditText(this);password.setSingleLine(true);
-  password.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-  new AlertDialog.Builder(this).setTitle("Owner access").setView(password)
-   .setNegativeButton("Cancel",null).setPositiveButton("Continue",(dialog,which)->{
-    if(BuildConfig.OWNER_MASTER_PASSWORD.equals(password.getText().toString()))showOwnerGenerator();
-    else Toast.makeText(this,"Incorrect password",Toast.LENGTH_SHORT).show();
-   }).show();
- }
- void showOwnerGenerator(){
-  LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(24,18,24,18);
-  root.setBackgroundColor(Color.rgb(10,14,24));
-  TextView heading=new TextView(this);heading.setText("OWNER CODE GENERATOR");heading.setTextColor(Color.CYAN);
-  heading.setTextSize(20);heading.setGravity(Gravity.CENTER);root.addView(heading);
-  EditText customerId=new EditText(this);customerId.setSingleLine(true);customerId.setHint("WDJ-XXXX-XXXX");
-  customerId.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-  root.addView(customerId,new LinearLayout.LayoutParams(-1,-2));
-  TextView output=new TextView(this);output.setTextColor(Color.WHITE);output.setTextSize(22);output.setGravity(Gravity.CENTER);
-  root.addView(output,new LinearLayout.LayoutParams(-1,64));
-  Button generate=btn("GENERATE CODE",Color.rgb(0,145,220));generate.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
-  generate.setOnClickListener(v->{
-   try{output.setText(generateUnlockCode(customerId.getText().toString()));}
-   catch(IllegalArgumentException e){output.setText("Enter a valid WDJ-XXXX-XXXX ID");}
-   catch(Exception e){output.setText("Code generation is unavailable");}
-  });
-  root.addView(generate,new LinearLayout.LayoutParams(-1,-2));
-  Button back=btn("BACK",Color.rgb(48,54,70));back.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
-  back.setOnClickListener(v->showLockedScreen());root.addView(back,new LinearLayout.LayoutParams(-1,-2));
-  setContentView(root);
- }
- String getStableDeviceId(){
-  android.content.SharedPreferences prefs=getSharedPreferences(ACCESS_PREFS,MODE_PRIVATE);
-  String existing=prefs.getString(PREF_DEVICE_ID,null);if(existing!=null)return existing;
-  String androidId=Settings.Secure.getString(getContentResolver(),Settings.Secure.ANDROID_ID);
-  if(androidId==null||androidId.isEmpty())androidId=java.util.UUID.randomUUID().toString();
-  try{
-   byte[] digest=MessageDigest.getInstance("SHA-256")
-    .digest(("com.wizard.dj:"+androidId).getBytes(StandardCharsets.UTF_8));
-   String hex=toHex(digest);
-   String deviceId="WDJ-"+hex.substring(0,4)+"-"+hex.substring(4,8);
-   prefs.edit().putString(PREF_DEVICE_ID,deviceId).apply();return deviceId;
-  }catch(NoSuchAlgorithmException e){throw new IllegalStateException("SHA-256 is unavailable",e);}
- }
- String generateUnlockCode(String deviceId)throws Exception{
-  String normalized=deviceId.trim().toUpperCase(Locale.ROOT);
-  if(!normalized.matches(DEVICE_ID_PATTERN))throw new IllegalArgumentException("Invalid device ID");
-  byte[] key=hexToBytes(BuildConfig.UNLOCK_HMAC_SECRET);
-  Mac mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(key,"HmacSHA256"));
-  byte[] digest=mac.doFinal(normalized.getBytes(StandardCharsets.UTF_8));
-  String hex=toHex(digest);
-  return hex.substring(0,4)+"-"+hex.substring(4,8);
- }
- byte[] hexToBytes(String hex){
-  if(hex==null||hex.length()!=64||!hex.matches("[0-9a-fA-F]{64}"))return  new byte[32];//throw new IllegalStateException("Invalid app unlock key");
-  byte[] bytes=new byte[hex.length()/2];
-  for(int i=0;i<bytes.length;i++)bytes[i]=(byte)Integer.parseInt(hex.substring(i*2,i*2+2),16);
-  return bytes;
- }
- String toHex(byte[] bytes){
-  StringBuilder out=new StringBuilder(bytes.length*2);
-  for(byte value:bytes)out.append(String.format(Locale.US,"%02X",value&0xFF));
-  return out.toString();
- }
- protected void showMixerScreen(){
+  protected void showMixerScreen(){
   loadSettings();
   if(projectionReceiverRegistered){unregisterReceiver(projectionServiceReceiver);projectionReceiverRegistered=false;}
   LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(5),dp(3),dp(5),dp(3));
@@ -779,7 +669,8 @@ public class MainActivity extends Activity {
    listener.accept(which);dialog.dismiss();
   }).setNegativeButton("Cancel",null).show();
  }
- void showSettings(){
+ void showSettings(){ startActivity(new android.content.Intent(this, SettingsActivity.class)); }
+ void showSettingsOld(){
   settingsVisible=true;
   LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(10),dp(6),dp(10),dp(6));
   page.setBackgroundColor(skinBackgrounds[skinIndex]);
