@@ -178,7 +178,7 @@ public class MainActivity extends Activity {
 int w=getWidth(),h=getHeight(),mid=h/2;
 if(data.length==0||p[idx]==null||!isPlaying(idx)){paint.setColor(Color.rgb(40,150,255));c.drawLine(0,mid,w,mid,paint);return;}
 for(int x=0;x<w;x+=3){int pos=x*data.length/w;int v=Math.abs((data[pos]&0xFF)-128);
-float amp=v/128f;int y=Math.max(1,(int)(Math.pow(amp,1.6)*h*0.42f));
+float amp=v/128f;int y=Math.max(1,(int)(Math.pow(amp,1.6)*h*0.36f));
 paint.setColor(v>90?Color.WHITE:v>55?Color.rgb(255,60,60):Color.rgb(40,150,255));
 c.drawLine(x,mid-y,x,mid+y,paint);}
 paint.setColor(Color.WHITE);paint.setStrokeWidth(2);c.drawLine(w/2f,0,w/2f,h,paint);
@@ -317,7 +317,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
     public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
    waveformColumn.addView(prog[i],new LinearLayout.LayoutParams(-1,dp(12)));
   }
-  main.addView(waveformColumn,new LinearLayout.LayoutParams(0,-1,.55f));
+  main.addView(waveformColumn,new LinearLayout.LayoutParams(0,-1,.40f));
   main.addView(deck(1),new LinearLayout.LayoutParams(0,-1,1));
   root.addView(main,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER_VERTICAL);
@@ -953,26 +953,27 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
   LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER);
   Button fxButton=btn("FX",Color.rgb(41,47,59));fxButton.setTextSize(9);
   fxButton.setOnClickListener(v->chooseDeckFx(i));
-  Button cueButton=btn("CUE",Color.rgb(215,217,222));cueButton.setTextColor(Color.BLACK);cueButton.setTextSize(9);
-  Handler cueHandler=new Handler(Looper.getMainLooper());final boolean[] preview={false};
-  Runnable previewStart=()->{
-   if(p[i]!=null&&cue[i]>=0){preview[0]=true;p[i].seekTo(cue[i]);if(!p[i].isPlaying())p[i].start();play[i].setText("⏸");}
-  };
-  cueButton.setOnTouchListener((v,event)->{
-   if(p[i]==null)return false;
-   if(event.getAction()==MotionEvent.ACTION_DOWN){
-    preview[0]=false;cueHandler.postDelayed(previewStart,350);return true;
-   }
-   if(event.getAction()==MotionEvent.ACTION_UP||event.getAction()==MotionEvent.ACTION_CANCEL){
-    cueHandler.removeCallbacks(previewStart);
-    if(preview[0]){p[i].pause();p[i].seekTo(cue[i]);play[i].setText("▶");}
-    else if(p[i].isPlaying()){cue[i]=quantizedPosition(i);Toast.makeText(this,"Cue set "+fmt(cue[i]),Toast.LENGTH_SHORT).show();}
-    else p[i].seekTo(cue[i]);
-    return true;
-   }
-   return true;
-  });
-  play[i]=btn("PLAY",Color.rgb(28,112,220));play[i].setTextSize(9);play[i].setOnClickListener(v->toggle(i));
+  Button cueButton=btn("CUE",Color.rgb(230,126,34));cueButton.setTextSize(9);
+final boolean[] preview={false};final boolean[] slid={false};final boolean[] keep={false};final float[] downX={0};
+final android.os.Handler cueHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+final Runnable previewStart=()->{if(p[i]!=null&&cue[i]!=0){preview[0]=true;p[i].seekTo(cue[i]);p[i].start();}};
+final Runnable keepStart=()->{keep[0]=true;Toast.makeText(this,"Cue play locked",Toast.LENGTH_SHORT).show();};
+cueButton.setOnTouchListener((v,event)->{
+if(p[i]==null){Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();return true;}
+if(event.getAction()==android.view.MotionEvent.ACTION_DOWN){downX[0]=event.getX();slid[0]=false;keep[0]=false;cueHandler.postDelayed(previewStart,350);cueHandler.postDelayed(keepStart,3000);return true;}
+if(event.getAction()==android.view.MotionEvent.ACTION_MOVE){float dx=event.getX()-downX[0];if(dx>50){slid[0]=true;if(!preview[0]&&cue[i]!=0){preview[0]=true;p[i].seekTo(cue[i]);p[i].start();}}return true;}
+if(event.getAction()==android.view.MotionEvent.ACTION_UP||event.getAction()==android.view.MotionEvent.ACTION_CANCEL){
+cueHandler.removeCallbacks(previewStart);cueHandler.removeCallbacks(keepStart);
+float dx=event.getX()-downX[0];
+if(dx<-50){cue[i]=0;if(preview[0])p[i].pause();preview[0]=false;Toast.makeText(this,"Cue deleted",Toast.LENGTH_SHORT).show();}
+else if(preview[0]&&(slid[0]||keep[0])){preview[0]=false;}
+else if(preview[0]){preview[0]=false;p[i].pause();p[i].seekTo(cue[i]);}
+else if(cue[i]==0){cue[i]=quantizedPosition(i);Toast.makeText(this,"Cue set "+fmt(cue[i]),Toast.LENGTH_SHORT).show();}
+else{p[i].seekTo(cue[i]);p[i].start();}
+return true;}
+return true;
+});
+play[i]=btn("PLAY",Color.rgb(28,112,220));play[i].setTextSize(9);play[i].setOnClickListener(v->toggle(i));
   Button sync=btn("SYNC",Color.rgb(205,208,214));sync.setTextColor(Color.BLACK);sync.setTextSize(9);
   sync.setOnClickListener(v->syncDeck(i));
   Button loop=btn(i==0?"LOOP 4":"LOOP 1/4",Color.rgb(51,58,70));loop.setTextSize(7);
