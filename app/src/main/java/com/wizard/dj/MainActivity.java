@@ -1088,8 +1088,8 @@ return;
   }
   if(p[deck]==null){Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();return;}
   if(padModeIndex[deck]==2){
-   if(!hotSet[deck][index]){hot[deck][index]=p[deck].getCurrentPosition();hotSet[deck][index]=true;}
-   else p[deck].seekTo(hot[deck][index]);
+   if(!hotSet[deck][index]){hot[deck][index]=quantizedPosition(deck);hotSet[deck][index]=true;}
+   else{p[deck].seekTo(hot[deck][index]);p[deck].start();}
    renderSamplePads(deck);return;
   }
   applyDeckFx(deck,index);
@@ -1101,7 +1101,7 @@ return;
    for(int c=0;c<4;c++){final int n=r*4+c;
     Button pad=btn(fxMode[i]?"FX\n"+fx[n]:"HOT\n"+(n+1),fxMode[i]?Color.rgb(52,52,64):COL(i));pad.setTextSize(10);
     pad.setOnClickListener(v->{if(fxMode[i])fx(i,n);
-     else if(p[i]!=null){if(!hotSet[i][n]){hot[i][n]=p[i].getCurrentPosition();hotSet[i][n]=true;Toast.makeText(this,"Hot "+(n+1)+" set",0).show();}else p[i].seekTo(hot[i][n]);}});
+     else if(p[i]!=null){if(!hotSet[i][n]){hot[i][n]=quantizedPosition(i);hotSet[i][n]=true;Toast.makeText(this,"Hot "+(n+1)+" set",0).show();}else{p[i].seekTo(hot[i][n]);p[i].start();}}});
     pad.setOnLongClickListener(v->{hot[i][n]=0;hotSet[i][n]=false;return true;});
     row.addView(pad);}padsBox[i].addView(row);}
  }
