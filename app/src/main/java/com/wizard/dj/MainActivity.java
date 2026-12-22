@@ -1145,8 +1145,8 @@ return;
   if(p[i]==null||!p[i].isPlaying())return;
   fxOn[i]=!fxOn[i];if(!fxOn[i]){applyPitch(i);applyVol();return;}
   new Thread(()->{try{while(fxOn[i]){
-   if(n==0){for(float s=.5f;s<1.4f&&fxOn;s+=.1f){float x=s;runOnUiThread(()->setSpeed(i,x));Thread.sleep(80);}fxOn[i]=false;runOnUiThread(()->applyPitch(i));}
-   else if(n==1||n==2){for(float v=vol[i];v>0&&fxOn;v-=.1f){float x=v;runOnUiThread(()->p[i].setVolume(x,x));Thread.sleep(120);}fxOn[i]=false;runOnUiThread(()->{p[i].pause();play[i].setText("▶");applyVol();});}
+   if(n==0){for(float s=.5f;s<1.4f&&fxOn[i];s+=.1f){float x=s;runOnUiThread(()->setSpeed(i,x));Thread.sleep(80);}fxOn[i]=false;runOnUiThread(()->applyPitch(i));}
+   else if(n==1||n==2){for(float v=vol[i];v>0&&fxOn[i];v-=.1f){float x=v;runOnUiThread(()->p[i].setVolume(x,x));Thread.sleep(120);}fxOn[i]=false;runOnUiThread(()->{p[i].pause();play[i].setText("▶");applyVol();});}
    else if(n==3||n==7){runOnUiThread(()->p[i].setVolume(0,0));Thread.sleep(150);runOnUiThread(()->applyVol());Thread.sleep(150);}
    else{runOnUiThread(()->setSpeed(i,pitch[i]*1.06f));Thread.sleep(180);runOnUiThread(()->setSpeed(i,pitch[i]*.94f));Thread.sleep(180);}
   }}catch(Exception e){}}).start();
