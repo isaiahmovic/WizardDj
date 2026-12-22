@@ -72,7 +72,7 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
- MediaPlayer[] p=new MediaPlayer[2];float[] pitch={1,1},vol={1,1},deckLevel={.8f,.8f},meterLevel={0,0};
+ MediaPlayer[] p=new MediaPlayer[2];MediaPlayer[][] stemP=new MediaPlayer[2][4];boolean[][] stemOn={{true,true,true,true},{true,true,true,true}};boolean[] stemsActive={false,false};String[] stemNames={"VOCAL","DRUMS","BASS","OTHER"};int[] stemColors={Color.rgb(168,85,247),Color.rgb(59,130,246),Color.rgb(249,115,22),Color.rgb(34,197,94)};float[] pitch={1,1},vol={1,1},deckLevel={.8f,.8f},meterLevel={0,0};
  int[] cue={0,0};int[][] hot=new int[2][8],eqValues={{50,50,50},{50,50,50}};
  boolean[][] hotSet=new boolean[2][8];
  TextView[] title=new TextView[2],jog=new TextView[2],time=new TextView[2],bpmLabel=new TextView[2];
@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
  Button[] play=new Button[2],modeBtn=new Button[2];SeekBar[] prog=new SeekBar[2],pitchBar=new SeekBar[2];
  FaderView[] tempoFaders=new FaderView[2];
  LinearLayout[] padsBox=new LinearLayout[2];boolean[] fxMode={false,false};
- int loading=-1;boolean fxOn=false;float crossfade=.5f;
+ int loading=-1;boolean[] fxOn={false,false};boolean[] fxHold={false,false};float crossfade=.5f;
  private int libraryDeck=-1,skinIndex=0;
  private int pitchRange=8;
  private int accentColor=Color.rgb(40,150,255);
@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
  private final boolean[] loopArmed={false,false};
  private final int[] scratchStartPosition={0,0};
  private boolean settingsVisible;
- private final String[] padModes={"SAMPLER","LOOP","HOT CUE","FX"};
+ private final String[] padModes={"SAMPLER","LOOP","HOT CUE","INSTANT","STEMS"};
  private final int[] padModeIndex={0,1};
  private final MediaPlayer[] samplePlayers=new MediaPlayer[8];
  private TextView[] padModeLabels=new TextView[2];
@@ -1035,9 +1035,9 @@ play[i]=btn("PLAY",Color.rgb(28,112,220));play[i].setTextSize(9);play[i].setOnCl
  void renderSamplePads(int side){
   LinearLayout container=side==0?samplerLeft:samplerRight;
   if(container==null)return;
-  String[] loops={"16","32","1/2","1/4"};
-  String[] samples={"KICK","SNARE","CLAP","HAT"};
-  String[] fx={"ECHO","FLANGE","FILTER","REVERB"};
+  String[] loops={"1/4","1/2","1","2","4","8","16","32"};
+  String[] samples={"KICK","SNARE","CLAP","HAT","PERC","SHAKER","TOM","CRASH"};
+  String[] fx={"ECHO","FLANGE","FILTER","REVERB","GATE","CRUSH","PHASER","ROLL"};
   TextView label=padModeLabels[side];if(label!=null)label.setText(side==1&&padModeIndex[side]==1?
    "AUTO LOOP":padModes[padModeIndex[side]]);
   int child=0;
@@ -1051,6 +1051,7 @@ play[i]=btn("PLAY",Color.rgb(28,112,220));play[i].setTextSize(9);play[i].setOnCl
      pad.setText(loops[index]);pad.setBackground(bg(Color.rgb(38,105,212)));break;
     case 2:
      pad.setText(hotSet[side][index]?"● CUE "+(index+1):"CUE "+(index+1));pad.setBackground(bg(COL(side)));break;
+    case 4:pad.setText((index<4?(stemOn[side][index]?"ON ":"OFF "):"SOLO ")+stemNames[index%4]);pad.setBackground(bg(stemOn[side][index%4]?stemColors[index%4]:Color.rgb(58,64,76)));break;
     default:
      pad.setText(fx[index]);pad.setBackground(bg(Color.rgb(58,64,76)));break;
    }
@@ -1062,10 +1063,11 @@ play[i]=btn("PLAY",Color.rgb(28,112,220));play[i].setTextSize(9);play[i].setOnCl
    if(padPalette==3)return new int[]{Color.rgb(76,80,88),Color.rgb(91,95,103),Color.rgb(106,110,118),Color.rgb(121,125,133)};
    return new int[]{Color.rgb(235,105,42),Color.rgb(207,49,56),Color.rgb(139,62,185),Color.rgb(49,169,91)};
   }
- void activatePad(int deck,int index){
+ void toggleStem(int deck,int index){if(index<4)stemOn[deck][index]=!stemOn[deck][index];else for(int k=0;k<4;k++)stemOn[deck][k]=(k==index-4);for(int k=0;k<4;k++)try{if(stemP[deck][k]!=null)stemP[deck][k].setVolume(stemOn[deck][k]?1f:0f,stemOn[deck][k]?1f:0f);}catch(Exception e){}Toast.makeText(this,stemNames[index%4]+(stemOn[deck][index%4]?" ON":" OFF"),Toast.LENGTH_SHORT).show();}
+ void activatePad(int deck,int index){if(padModeIndex[deck]==4){toggleStem(deck,index);renderSamplePads(deck);return;}
   if(padModeIndex[deck]==0){
 try{
-int sid=deck*4+index;
+int sid=index;
 String[] files={"s0.mp3","s1.ogg","s2.mp3","s3.wav","s4.mp3","s5.mp3","s6.mp3","s7.mp3"};
 if(samplePlayers[sid]==null){
 MediaPlayer mp=new MediaPlayer();
@@ -1082,7 +1084,7 @@ return;
   if(padModeIndex[deck]==1){
    if(p[deck]==null){Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();return;}
    int bpm=detectedBpm[deck]>0?detectedBpm[deck]:120;
-   double beats=index==0?16:index==1?32:index==2?.5:.25;
+   double beats=new double[]{.25,.5,1,2,4,8,16,32}[Math.min(index,7)];
    loopStartMs[deck]=quantizedPosition(deck);loopLengthMs[deck]=(long)(60000d/bpm*beats);
    loopArmed[deck]=true;return;
   }
@@ -1096,11 +1098,11 @@ return;
  }
  void buildPads(final int i){
   padsBox[i].removeAllViews();
-  String[] fx={"Landing","Echo Out","Reverb","Gate","Flanger","Alarm","Hydrant","Chop"};
+  String[] fx={"Echo Out 1/2","Reverb Out","Chop 1/2","Gate 1/2","Landing","Baby Scratch","Brake","Cut Auto"};int[] fxMap={1,2,7,3,0,4,5,6};
   for(int r=0;r<2;r++){LinearLayout row=new LinearLayout(this);
    for(int c=0;c<4;c++){final int n=r*4+c;
-    Button pad=btn(fxMode[i]?"FX\n"+fx[n]:"HOT\n"+(n+1),fxMode[i]?Color.rgb(52,52,64):COL(i));pad.setTextSize(10);
-    pad.setOnClickListener(v->{if(fxMode[i])fx(i,n);
+    Button pad=btn(fxMode[i]?fx[n]:"HOT\n"+(n+1),fxMode[i]?Color.rgb(52,52,64):COL(i));pad.setTextSize(10);
+    pad.setOnClickListener(v->{if(fxMode[i])fx(i,fxMap[n]);
      else if(p[i]!=null){if(!hotSet[i][n]){hot[i][n]=quantizedPosition(i);hotSet[i][n]=true;Toast.makeText(this,"Hot "+(n+1)+" set",0).show();}else{p[i].seekTo(hot[i][n]);p[i].start();}}});
     pad.setOnLongClickListener(v->{hot[i][n]=0;hotSet[i][n]=false;return true;});
     row.addView(pad);}padsBox[i].addView(row);}
@@ -1141,10 +1143,10 @@ return;
  void fx(int i,int n){
   if(n==5){new ToneGenerator(3,100).startTone(ToneGenerator.TONE_PROP_BEEP,700);return;}
   if(p[i]==null||!p[i].isPlaying())return;
-  fxOn=!fxOn;if(!fxOn){applyPitch(i);applyVol();return;}
-  new Thread(()->{try{while(fxOn){
-   if(n==0){for(float s=.5f;s<1.4f&&fxOn;s+=.1f){float x=s;runOnUiThread(()->setSpeed(i,x));Thread.sleep(80);}fxOn=false;runOnUiThread(()->applyPitch(i));}
-   else if(n==1||n==2){for(float v=vol[i];v>0&&fxOn;v-=.1f){float x=v;runOnUiThread(()->p[i].setVolume(x,x));Thread.sleep(120);}fxOn=false;runOnUiThread(()->{p[i].pause();play[i].setText("▶");applyVol();});}
+  fxOn[i]=!fxOn[i];if(!fxOn[i]){applyPitch(i);applyVol();return;}
+  new Thread(()->{try{while(fxOn[i]){
+   if(n==0){for(float s=.5f;s<1.4f&&fxOn;s+=.1f){float x=s;runOnUiThread(()->setSpeed(i,x));Thread.sleep(80);}fxOn[i]=false;runOnUiThread(()->applyPitch(i));}
+   else if(n==1||n==2){for(float v=vol[i];v>0&&fxOn;v-=.1f){float x=v;runOnUiThread(()->p[i].setVolume(x,x));Thread.sleep(120);}fxOn[i]=false;runOnUiThread(()->{p[i].pause();play[i].setText("▶");applyVol();});}
    else if(n==3||n==7){runOnUiThread(()->p[i].setVolume(0,0));Thread.sleep(150);runOnUiThread(()->applyVol());Thread.sleep(150);}
    else{runOnUiThread(()->setSpeed(i,pitch[i]*1.06f));Thread.sleep(180);runOnUiThread(()->setSpeed(i,pitch[i]*.94f));Thread.sleep(180);}
   }}catch(Exception e){}}).start();
@@ -1239,7 +1241,7 @@ return;
  @Override
  protected void onDestroy(){
   isAlive.set(false);
-  fxOn=false;
+  fxOn[0]=fxOn[1]=false;
   if(recording)stopRecording();
   if(projectionReceiverRegistered)unregisterReceiver(projectionServiceReceiver);
   for(int i=0;i<2;i++){
