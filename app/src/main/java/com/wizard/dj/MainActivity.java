@@ -875,7 +875,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.48f),(float)(cy+Math.sin(angle)*r*
   volumeBox.addView(volume,new LinearLayout.LayoutParams(-1,0,1));
   jog[i]=new JogTextView();jog[i].setTextColor(Color.BLACK);jog[i].setGravity(Gravity.CENTER);
   jog[i].setTextSize(11);jog[i].setMaxLines(3);updateJogLabel(i);
-  GradientDrawable cir=new GradientDrawable();cir.setShape(GradientDrawable.OVAL);cir.setColor(Color.WHITE);
+  GradientDrawable cir=new GradientDrawable();cir.setShape(GradientDrawable.OVAL);cir.setColor(Color.TRANSPARENT);
   cir.setStroke(dp(4),Color.rgb(105,108,115));
   jog[i].setBackground(cir);
   jog[i].setOnTouchListener(new View.OnTouchListener(){float lastX,lastY;boolean resumeAfterScratch;
@@ -910,7 +910,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.48f),(float)(cy+Math.sin(angle)*r*
    beatLock.setOnClickListener(v->{beatLockEnabled=!beatLockEnabled;saveSetting("beat_lock",beatLockEnabled);
     if(beatLockEnabled)syncDeck(i);beatLock.setText(beatLockEnabled?"BEAT LOCK ON":"BEAT LOCK");});
    wheelBox.addView(beatLock,new LinearLayout.LayoutParams(-1,dp(15)));
-   wheelBox.addView(jog[i],new LinearLayout.LayoutParams(-1,0,1));
+   wheelBox.addView(jog[i],new LinearLayout.LayoutParams(-1,0,0.7f));
    LinearLayout wheelModes=new LinearLayout(this);wheelModes.setGravity(Gravity.CENTER);
    Button slip=btn("SLIP",slipEnabled?Color.rgb(35,120,210):Color.rgb(52,57,66));slip.setTextSize(7);
    slip.setOnClickListener(v->{slipEnabled=!slipEnabled;saveSetting("slip",slipEnabled);
