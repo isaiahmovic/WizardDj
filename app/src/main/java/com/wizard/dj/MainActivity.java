@@ -19,6 +19,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.media.MediaPlayer;
+import android.content.res.AssetFileDescriptor;
 import android.media.ToneGenerator;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
@@ -109,6 +110,7 @@ public class MainActivity extends Activity {
  private boolean settingsVisible;
  private final String[] padModes={"SAMPLER","LOOP","HOT CUE","FX"};
  private final int[] padModeIndex={0,1};
+ private final MediaPlayer[] samplePlayers=new MediaPlayer[8];
  private TextView[] padModeLabels=new TextView[2];
  private LinearLayout samplerLeft,samplerRight;
  private int[] middlePadMode={0,0};
@@ -1061,13 +1063,21 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.48f),(float)(cy+Math.sin(angle)*r*
   }
  void activatePad(int deck,int index){
   if(padModeIndex[deck]==0){
-   ToneGenerator tone=new ToneGenerator(android.media.AudioManager.STREAM_MUSIC,75);
-   int[] tones={ToneGenerator.TONE_PROP_BEEP,ToneGenerator.TONE_DTMF_2,
-    ToneGenerator.TONE_DTMF_5,ToneGenerator.TONE_PROP_ACK};
-   tone.startTone(tones[index],180);
-   new Handler(Looper.getMainLooper()).postDelayed(tone::release,250);
-   return;
-  }
+try{
+int sid=deck*4+index;
+String[] files={"s0.mp3","s1.ogg","s2.mp3","s3.wav","s4.mp3","s5.mp3","s6.mp3","s7.mp3"};
+if(samplePlayers[sid]==null){
+MediaPlayer mp=new MediaPlayer();
+java.io.File mf=new java.io.File("/storage/emulated/0/samples/s"+sid+".mp3");
+if(mf.exists())mp.setDataSource(mf.getAbsolutePath());
+else{AssetFileDescriptor afd=getAssets().openFd("samples/"+files[sid]);mp.setDataSource(afd.getFileDescriptor(),afd.getStartOffset(),afd.getLength());afd.close();}
+mp.prepare();samplePlayers[sid]=mp;
+}
+MediaPlayer mp=samplePlayers[sid];
+if(mp.isPlaying())mp.pause();else mp.start();
+}catch(Exception e){Toast.makeText(this,"Sample error",Toast.LENGTH_SHORT).show();}
+return;
+}
   if(padModeIndex[deck]==1){
    if(p[deck]==null){Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();return;}
    int bpm=detectedBpm[deck]>0?detectedBpm[deck]:120;
