@@ -172,15 +172,15 @@ public class MainActivity extends Activity {
   int idx;byte[] data=new byte[0];Paint paint=new Paint();
   WaveView(int i){super(MainActivity.this);idx=i;}
   void setData(byte[] d){byte[] copy=d.clone();post(()->{data=copy;invalidate();});}
-  protected void onDraw(Canvas c){super.onDraw(c);paint.setColor(COL(idx));paint.setStrokeWidth(3);
-   int w=getWidth(),h=getHeight(),mid=h/2;
-   if(data.length==0||p[idx]==null||!isPlaying(idx)){c.drawLine(0,mid,w,mid,paint);return;}
-   int color=idx==0?Color.rgb(40,150,255):Color.rgb(255,60,60);
-   for(int x=0;x<w;x+=4){int pos=x*data.length/w;int v=Math.abs((data[pos]&0xFF)-128);int y=v*h/128;
-    paint.setColor(v>90?Color.rgb(244,64,61):v>55?Color.rgb(255,199,50):color);
-    c.drawLine(x,mid-y,x,mid+y,paint);}
-   paint.setColor(Color.WHITE);c.drawLine(w/2f,0,w/2f,h,paint);
-  }
+  protected void onDraw(Canvas c){super.onDraw(c);paint.setStrokeWidth(2);
+int w=getWidth(),h=getHeight(),mid=h/2;
+if(data.length==0||p[idx]==null||!isPlaying(idx)){paint.setColor(Color.rgb(40,150,255));c.drawLine(0,mid,w,mid,paint);return;}
+for(int x=0;x<w;x+=3){int pos=x*data.length/w;int v=Math.abs((data[pos]&0xFF)-128);
+float amp=v/128f;int y=Math.max(1,(int)(Math.pow(amp,1.6)*h*0.42f));
+paint.setColor(v>90?Color.WHITE:v>55?Color.rgb(255,60,60):Color.rgb(40,150,255));
+c.drawLine(x,mid-y,x,mid+y,paint);}
+paint.setColor(Color.WHITE);paint.setStrokeWidth(2);c.drawLine(w/2f,0,w/2f,h,paint);
+}
  }
  class JogTextView extends TextView{
   private final Paint needlePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
