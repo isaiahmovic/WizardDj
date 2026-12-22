@@ -175,8 +175,7 @@ public class MainActivity extends Activity {
   protected void onDraw(Canvas c){super.onDraw(c);paint.setColor(COL(idx));paint.setStrokeWidth(3);
    int w=getWidth(),h=getHeight(),mid=h/2;
    if(data.length==0||p[idx]==null||!isPlaying(idx)){c.drawLine(0,mid,w,mid,paint);return;}
-   int color=waveformTheme==0?Color.rgb(40,150,255):waveformTheme==1?Color.rgb(36,200,120):
-    waveformTheme==2?Color.rgb(255,190,45):waveformTheme==3?Color.rgb(240,60,55):COL(idx);
+   int color=idx==0?Color.rgb(40,150,255):Color.rgb(255,60,60);
    for(int x=0;x<w;x+=4){int pos=x*data.length/w;int v=Math.abs((data[pos]&0xFF)-128);int y=v*h/128;
     paint.setColor(v>90?Color.rgb(244,64,61):v>55?Color.rgb(255,199,50):color);
     c.drawLine(x,mid-y,x,mid+y,paint);}
@@ -271,7 +270,7 @@ public class MainActivity extends Activity {
   if(projectionReceiverRegistered){unregisterReceiver(projectionServiceReceiver);projectionReceiverRegistered=false;}
   LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(5),dp(3),dp(5),dp(3));
   settingsVisible=false;
-  root.setBackgroundColor(skinBackgrounds[skinIndex]);mixerRoot=root;
+  root.setBackgroundResource(R.drawable.background);mixerRoot=root;
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
   Button loadA=btn("▣",Color.rgb(42,48,60));loadA.setContentDescription("Load song to Deck A");
   loadA.setOnClickListener(v->load(0));header.addView(loadA,new LinearLayout.LayoutParams(dp(38),dp(32)));
@@ -907,7 +906,7 @@ public class MainActivity extends Activity {
    beatLock.setOnClickListener(v->{beatLockEnabled=!beatLockEnabled;saveSetting("beat_lock",beatLockEnabled);
     if(beatLockEnabled)syncDeck(i);beatLock.setText(beatLockEnabled?"BEAT LOCK ON":"BEAT LOCK");});
    wheelBox.addView(beatLock,new LinearLayout.LayoutParams(-1,dp(15)));
-   wheelBox.addView(jog[i],new LinearLayout.LayoutParams(0,0,1));
+   wheelBox.addView(jog[i],new LinearLayout.LayoutParams(-1,0,1));
    LinearLayout wheelModes=new LinearLayout(this);wheelModes.setGravity(Gravity.CENTER);
    Button slip=btn("SLIP",slipEnabled?Color.rgb(35,120,210):Color.rgb(52,57,66));slip.setTextSize(7);
    slip.setOnClickListener(v->{slipEnabled=!slipEnabled;saveSetting("slip",slipEnabled);
