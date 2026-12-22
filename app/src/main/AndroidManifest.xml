@@ -11,11 +11,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
     <uses-permission android:name="com.wizard.dj.INTERNAL_BROADCAST"/>
-    <application android:label="WizardDj" android:icon="@drawable/logo" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <application android:label="WizardDj" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
         <service
             android:name=".MixCaptureService"
             android:exported="false"
-            android:foregroundServiceType="mediaProjection"/>
+            android:foregroundServiceType="mediaPlayback|mediaProjection"/>
         <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -23,4 +24,3 @@
             </intent-filter>
         </activity><activity android:name=".SettingsActivity" android:exported="false" android:screenOrientation="landscape"/>
     </application>
-</manifest>
