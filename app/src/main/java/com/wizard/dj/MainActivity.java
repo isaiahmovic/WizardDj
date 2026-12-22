@@ -195,16 +195,16 @@ paint.setColor(Color.WHITE);paint.setStrokeWidth(2);c.drawLine(w/2f,0,w/2f,h,pai
   }
   @Override protected void onDraw(Canvas canvas){
 super.onDraw(canvas);
-float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(cx,cy)*.96f;
+float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(cx,cy)*.99f;
 needlePaint.setStyle(Paint.Style.FILL);
-needlePaint.setColor(Color.BLACK);canvas.drawCircle(cx,cy,r,needlePaint);
-needlePaint.setColor(Color.rgb(45,45,48));canvas.drawCircle(cx,cy,r*.88f,needlePaint);
-needlePaint.setColor(Color.rgb(18,18,20));canvas.drawCircle(cx,cy,r*.74f,needlePaint);
+needlePaint.setColor(Color.rgb(235,238,242));canvas.drawCircle(cx,cy,r,needlePaint);
+needlePaint.setColor(Color.rgb(180,186,195));canvas.drawCircle(cx,cy,r*.94f,needlePaint);
+needlePaint.setColor(Color.rgb(18,18,20));canvas.drawCircle(cx,cy,r*.90f,needlePaint);
 needlePaint.setColor(Color.rgb(210,0,0));canvas.drawCircle(cx,cy,r*.36f,needlePaint);
 needlePaint.setColor(Color.BLACK);canvas.drawCircle(cx,cy,r*.12f,needlePaint);
 double angle=Math.toRadians(rotation-90);
 needlePaint.setColor(Color.WHITE);needlePaint.setStrokeWidth(dp(5));needlePaint.setStrokeCap(Paint.Cap.ROUND);
-canvas.drawLine((float)(cx+Math.cos(angle)*r*.48f),(float)(cy+Math.sin(angle)*r*.48f),(float)(cx+Math.cos(angle)*r*.84f),(float)(cy+Math.sin(angle)*r*.84f),needlePaint);
+canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*.42f),(float)(cx+Math.cos(angle)*r*.88f),(float)(cy+Math.sin(angle)*r*.88f),needlePaint);
 }
  }
  interface ValueChange{void onChange(int value);}
@@ -880,15 +880,15 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.48f),(float)(cy+Math.sin(angle)*r*
   GradientDrawable cir=new GradientDrawable();cir.setShape(GradientDrawable.OVAL);cir.setColor(Color.TRANSPARENT);
   cir.setStroke(dp(4),Color.rgb(105,108,115));
   jog[i].setBackground(cir);
-  jog[i].setOnTouchListener(new View.OnTouchListener(){float lastX,lastY;boolean resumeAfterScratch;
+  jog[i].setOnTouchListener(new View.OnTouchListener(){float lastX,lastY;double lastAngle;boolean resumeAfterScratch;
    public boolean onTouch(View v,MotionEvent e){
     if(e.getAction()==MotionEvent.ACTION_DOWN){
-      jogLocked[i]=true;lastX=e.getX();lastY=e.getY();resumeAfterScratch=vinylMode&&isPlaying(i);
+      jogLocked[i]=true;lastX=e.getX();lastY=e.getY();lastAngle=Math.toDegrees(Math.atan2(e.getY()-v.getHeight()/2f,e.getX()-v.getWidth()/2f));resumeAfterScratch=vinylMode&&isPlaying(i);
       scratchStartPosition[i]=p[i]==null?0:p[i].getCurrentPosition();
      if(resumeAfterScratch)p[i].pause();updateJogLabel(i);return true;
     }
     if(e.getAction()==MotionEvent.ACTION_MOVE&&p[i]!=null){
-     float dx=e.getX()-lastX,dy=e.getY()-lastY;lastX=e.getX();lastY=e.getY();
+     double ang=Math.toDegrees(Math.atan2(e.getY()-v.getHeight()/2f,e.getX()-v.getWidth()/2f));double dAng=ang-lastAngle;if(dAng>180)dAng-=360;if(dAng<-180)dAng+=360;lastAngle=ang;float dx=(float)(dAng*2),dy=0;lastX=e.getX();lastY=e.getY();
      try{
       if(vinylMode)p[i].seekTo(Math.max(0,Math.min(p[i].getDuration(),
        p[i].getCurrentPosition()+(int)((dx-dy)*scratchSensitivity))));
