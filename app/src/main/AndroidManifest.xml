@@ -11,7 +11,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
     <uses-permission android:name="com.wizard.dj.INTERNAL_BROADCAST"/>
-    <application android:label="WizardDj" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+    <application android:label="WizardDj" android:icon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
         <service
             android:name=".MixCaptureService"
             android:exported="false"
