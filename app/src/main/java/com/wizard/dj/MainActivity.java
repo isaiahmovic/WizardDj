@@ -192,14 +192,18 @@ public class MainActivity extends Activity {
    setMeasuredDimension(side,side);
   }
   @Override protected void onDraw(Canvas canvas){
-   super.onDraw(canvas);
-   float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(cx,cy)*.84f;
-   needlePaint.setColor(Color.rgb(85,89,98));needlePaint.setStrokeWidth(dp(1));
-   canvas.drawCircle(cx,cy,r,needlePaint);
-   double angle=Math.toRadians(rotation-90);
-   needlePaint.setColor(jogColor);needlePaint.setStrokeWidth(dp(2));
-   canvas.drawLine(cx,cy,(float)(cx+Math.cos(angle)*r*.82),(float)(cy+Math.sin(angle)*r*.82),needlePaint);
-  }
+super.onDraw(canvas);
+float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(cx,cy)*.96f;
+needlePaint.setStyle(Paint.Style.FILL);
+needlePaint.setColor(Color.BLACK);canvas.drawCircle(cx,cy,r,needlePaint);
+needlePaint.setColor(Color.rgb(45,45,48));canvas.drawCircle(cx,cy,r*.88f,needlePaint);
+needlePaint.setColor(Color.rgb(18,18,20));canvas.drawCircle(cx,cy,r*.74f,needlePaint);
+needlePaint.setColor(Color.rgb(210,0,0));canvas.drawCircle(cx,cy,r*.36f,needlePaint);
+needlePaint.setColor(Color.BLACK);canvas.drawCircle(cx,cy,r*.12f,needlePaint);
+double angle=Math.toRadians(rotation-90);
+needlePaint.setColor(Color.WHITE);needlePaint.setStrokeWidth(dp(5));needlePaint.setStrokeCap(Paint.Cap.ROUND);
+canvas.drawLine((float)(cx+Math.cos(angle)*r*.48f),(float)(cy+Math.sin(angle)*r*.48f),(float)(cx+Math.cos(angle)*r*.84f),(float)(cy+Math.sin(angle)*r*.84f),needlePaint);
+}
  }
  interface ValueChange{void onChange(int value);}
  class KnobView extends View{
