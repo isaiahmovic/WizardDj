@@ -874,7 +874,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
   volumeBox.addView(volume,new LinearLayout.LayoutParams(-1,0,1));
   jog[i]=new JogTextView();jog[i].setTextColor(Color.WHITE);jog[i].setGravity(Gravity.CENTER);
   jog[i].setTextSize(11);jog[i].setMaxLines(3);updateJogLabel(i);
-  GradientDrawable cir=new GradientDrawable();cir.setShape(GradientDrawable.OVAL);cir.setColor(i==0?Color.rgb(8,25,65):Color.rgb(65,8,18));
+  GradientDrawable cir=new GradientDrawable();cir.setShape(GradientDrawable.OVAL);cir.setColor(i==0?Color.rgb(0,90,255):Color.rgb(255,0,60));
   cir.setStroke(dp(6),i==0?Color.rgb(0,90,255):Color.rgb(255,0,0));
   jog[i].setBackground(cir);
   jog[i].setOnTouchListener(new View.OnTouchListener(){float lastX,lastY;double lastAngle;boolean resumeAfterScratch;long lastSeek;
@@ -1068,7 +1068,7 @@ int sid=index;
 String[] files={"s0.mp3","s1.ogg","s2.mp3","s3.wav","s4.mp3","s5.mp3","s6.mp3","s7.mp3"};
 if(samplePlayers[sid]==null){
 MediaPlayer mp=new MediaPlayer();
-java.io.File mf=new java.io.File("/storage/emulated/0/samples/s"+sid+".mp3");
+java.io.File mf=new java.io.File(getExternalFilesDir(null).getAbsolutePath()+"/samples/s"+sid+".mp3");
 if(mf.exists())mp.setDataSource(mf.getAbsolutePath());
 else{AssetFileDescriptor afd=getAssets().openFd("samples/"+files[sid]);mp.setDataSource(afd.getFileDescriptor(),afd.getStartOffset(),afd.getLength());afd.close();}
 mp.prepare();samplePlayers[sid]=mp;
@@ -1170,7 +1170,7 @@ return;
   if(r!=REQUEST_AUDIO&&r!=9)return;
   if(res!=RESULT_OK||data==null||(r!=9&&loading<0)){loading=-1;return;}
   Uri uri=data.getData();
-  if(r==9){try{java.io.File dir=new java.io.File("/storage/emulated/0/samples");dir.mkdirs();java.io.InputStream in=getContentResolver().openInputStream(uri);java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(dir,"s"+pendingSampleIndex+".mp3"));byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);in.close();out.close();Toast.makeText(this,"Sample saved pad "+(pendingSampleIndex+1),Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Save failed: "+e.getMessage(),Toast.LENGTH_LONG).show();}return;}
+  if(r==9){try{java.io.File dir=new java.io.File(getExternalFilesDir(null).getAbsolutePath()+"/samples");dir.mkdirs();java.io.InputStream in=getContentResolver().openInputStream(uri);java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(dir,"s"+pendingSampleIndex+".mp3"));byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);in.close();out.close();Toast.makeText(this,"Sample saved pad "+(pendingSampleIndex+1),Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Save failed: "+e.getMessage(),Toast.LENGTH_LONG).show();}return;}
   if(uri==null){loading=-1;return;}
   try{
    final int takeFlags=data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
@@ -1184,6 +1184,7 @@ return;
    loading=-1;
   }}
  void loadTrack(int deck,Uri uri,String name)throws IOException{
+if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper()){new Thread(()->{try{loadTrack(deck,uri,name);}catch(Exception e){runOnUiThread(()->android.widget.Toast.makeText(this,"Could not load song",android.widget.Toast.LENGTH_LONG).show());}}).start();return;}
   PcmDeck player=null;
   try{
    if(vis[deck]!=null){vis[deck].release();vis[deck]=null;}
@@ -1191,10 +1192,10 @@ return;
    if(p[deck]!=null){try{p[deck].stop();}catch(IllegalStateException ignored){}p[deck].release();}
    player=new PcmDeck();p[deck]=player;player.load(this,uri);
    bpmHistoryCount[deck]=0;bpmHistoryIndex[deck]=0;detectedBpm[deck]=0;
-   refreshMiddlePads(deck);
+   runOnUiThread(()->{refreshMiddlePads(deck);
    title[deck].setText((deck==0?"A  •  ":"B  •  ")+(name==null?"Unknown track":name));
    play[deck].setText("▶");
-   startAlive(deck);
+   startAlive(deck);});
   }catch(Exception e){
    if(player!=null)player.release();
    p[deck]=null;throw new IOException("Unable to load selected audio",e);
