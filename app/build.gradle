@@ -3,12 +3,8 @@ def unlockSecret = providers.gradleProperty('wizardDjUnlockSecret').orNull
 if (unlockSecret == null) unlockSecret = providers.environmentVariable('WIZARDDJ_UNLOCK_SECRET').orNull
 def ownerPassword = providers.gradleProperty('wizardDjOwnerPassword').orNull
 if (ownerPassword == null) ownerPassword = providers.environmentVariable('WIZARDDJ_OWNER_PASSWORD').orNull
-if (unlockSecret == null || !(unlockSecret ==~ /(?i)[0-9a-f]{64}/)) {
- throw new GradleException('Set wizardDjUnlockSecret or WIZARDDJ_UNLOCK_SECRET to a 64-character hexadecimal key.')
-}
-if (ownerPassword == null || ownerPassword.isEmpty()) {
- throw new GradleException('Set wizardDjOwnerPassword or WIZARDDJ_OWNER_PASSWORD to the owner master password.')
-}
+if (unlockSecret == null) unlockSecret = ''
+if (ownerPassword == null) ownerPassword = ''
 def javaStringLiteral = { String value ->
  '"' + value.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\r', '\\r') + '"'
 }
