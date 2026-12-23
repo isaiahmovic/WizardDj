@@ -38,7 +38,7 @@ jobs:
           gradle-version: "8.7"
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon --stacktrace > /tmp/b.log 2>&1 || (tail -40 /tmp/b.log | while IFS= read -r l; do echo "::error::$l"; done; exit 1)
         env:
           WIZARDDJ_UNLOCK_SECRET: ${{ secrets.WIZARDDJ_UNLOCK_SECRET }}
           WIZARDDJ_OWNER_PASSWORD: ${{ secrets.WIZARDDJ_OWNER_PASSWORD }}
