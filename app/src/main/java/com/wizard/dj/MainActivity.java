@@ -71,7 +71,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public class MainActivity extends Activity { int pendingSampleIndex=0;
+public class MainActivity extends Activity {
  PcmDeck[] p=new PcmDeck[2];MediaPlayer[][] stemP=new MediaPlayer[2][4];boolean[][] stemOn={{true,true,true,true},{true,true,true,true}};boolean[] stemsActive={false,false};String[] stemNames={"VOCAL","DRUMS","BASS","OTHER"};int[] stemColors={Color.rgb(168,85,247),Color.rgb(59,130,246),Color.rgb(249,115,22),Color.rgb(34,197,94)};float[] pitch={1,1},vol={1,1},deckLevel={.8f,.8f},meterLevel={0,0};
  int[] cue={0,0};int[][] hot=new int[2][8],eqValues={{50,50,50},{50,50,50}};
  boolean[][] hotSet=new boolean[2][8];
@@ -1167,10 +1167,10 @@ return;
    }
    return;
   }
-  if(r!=REQUEST_AUDIO)return;
-  if(res!=RESULT_OK||data==null||loading<0){loading=-1;return;}
+  if(r!=REQUEST_AUDIO&&r!=9)return;
+  if(res!=RESULT_OK||data==null||(r!=9&&loading<0)){loading=-1;return;}
   Uri uri=data.getData();
-  if(req==9){try{java.io.File dir=new java.io.File("/storage/emulated/0/samples");dir.mkdirs();java.io.InputStream in=getContentResolver().openInputStream(uri);java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(dir,"s"+pendingSampleIndex+".mp3"));byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);in.close();out.close();Toast.makeText(this,"Sample saved pad "+(pendingSampleIndex+1),Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Save failed: "+e.getMessage(),Toast.LENGTH_LONG).show();}return;}
+  if(r==9){try{java.io.File dir=new java.io.File("/storage/emulated/0/samples");dir.mkdirs();java.io.InputStream in=getContentResolver().openInputStream(uri);java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(dir,"s"+pendingSampleIndex+".mp3"));byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);in.close();out.close();Toast.makeText(this,"Sample saved pad "+(pendingSampleIndex+1),Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Save failed: "+e.getMessage(),Toast.LENGTH_LONG).show();}return;}
   if(uri==null){loading=-1;return;}
   try{
    final int takeFlags=data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
