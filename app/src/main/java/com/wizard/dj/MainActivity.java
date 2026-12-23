@@ -71,7 +71,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity { int pendingSampleIndex=0;
  PcmDeck[] p=new PcmDeck[2];MediaPlayer[][] stemP=new MediaPlayer[2][4];boolean[][] stemOn={{true,true,true,true},{true,true,true,true}};boolean[] stemsActive={false,false};String[] stemNames={"VOCAL","DRUMS","BASS","OTHER"};int[] stemColors={Color.rgb(168,85,247),Color.rgb(59,130,246),Color.rgb(249,115,22),Color.rgb(34,197,94)};float[] pitch={1,1},vol={1,1},deckLevel={.8f,.8f},meterLevel={0,0};
  int[] cue={0,0};int[][] hot=new int[2][8],eqValues={{50,50,50},{50,50,50}};
  boolean[][] hotSet=new boolean[2][8];
@@ -1191,14 +1191,13 @@ return;
    if(p[deck]!=null){try{p[deck].stop();}catch(IllegalStateException ignored){}p[deck].release();}
    player=new PcmDeck();p[deck]=player;
    if(Build.VERSION.SDK_INT>=29){
-    player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
      .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_ALL).build());
    }
    player.load(this,uri);applyVol();cue[deck]=0;hot[deck]=new int[8];hotSet[deck]=new boolean[8];
    bpmHistoryCount[deck]=0;bpmHistoryIndex[deck]=0;detectedBpm[deck]=0;
    refreshMiddlePads(deck);
    title[deck].setText((deck==0?"A  •  ":"B  •  ")+(name==null?"Unknown track":name));
-   play[deck].setText("▶");player.setOnCompletionListener(mp->play[deck].setText("▶"));
+   play[deck].setText("▶");
    startAlive(deck);
   }catch(Exception e){
    if(player!=null)player.release();
