@@ -77,7 +77,7 @@ public class MainActivity extends Activity {
  boolean[][] hotSet=new boolean[2][8];
  TextView[] title=new TextView[2],jog=new TextView[2],time=new TextView[2],bpmLabel=new TextView[2];
  TextView[] deckMeta=new TextView[2];
- WaveView[] wave=new WaveView[2];LevelMeter[] meterViews=new LevelMeter[2];Visualizer[] vis=new Visualizer[2];Equalizer[] eqFx=new Equalizer[2];
+ WaveView[] wave=new WaveView[2];WaveView[] miniWave=new WaveView[2];LevelMeter[] meterViews=new LevelMeter[2];Visualizer[] vis=new Visualizer[2];Equalizer[] eqFx=new Equalizer[2];
  Button[] play=new Button[2],modeBtn=new Button[2];SeekBar[] prog=new SeekBar[2],pitchBar=new SeekBar[2];
  FaderView[] tempoFaders=new FaderView[2];
  LinearLayout[] padsBox=new LinearLayout[2];boolean[] fxMode={false,false};
@@ -372,7 +372,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
          if(loopArmed[i]&&p[i].isPlaying()&&p[i].getCurrentPosition()>=loopStartMs[i]+loopLengthMs[i])
           p[i].seekTo((int)loopStartMs[i]);
          if(meterViews[i]!=null)meterViews[i].setLevel(isPlaying(i)?meterLevel[i]:0);
-        wave[i].invalidate();
+        wave[i].invalidate();if(miniWave[i]!=null)miniWave[i].invalidate();
        }
       } catch (IllegalStateException ignored) {
       }
@@ -390,7 +390,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
     vis[i].setCaptureSize(Visualizer.getCaptureSizeRange()[1]);
     vis[i].setDataCaptureListener(new Visualizer.OnDataCaptureListener(){
      public void onWaveFormDataCapture(Visualizer v,byte[] d,int r){
-      wave[i].setData(d);
+      wave[i].setData(d);if(miniWave[i]!=null)miniWave[i].setData(d);
       double sum=0;for(byte sample:d){double centered=(sample&0xFF)-128;sum+=centered*centered;}
       meterLevel[i]=(float)Math.sqrt(sum/Math.max(1,d.length))/128f;
       if(meterViews[i]!=null)meterViews[i].setLevel(meterLevel[i]);
@@ -909,7 +909,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
    beatLock.setOnClickListener(v->{beatLockEnabled=!beatLockEnabled;saveSetting("beat_lock",beatLockEnabled);
     if(beatLockEnabled)syncDeck(i);beatLock.setText(beatLockEnabled?"BEAT LOCK ON":"BEAT LOCK");});
    wheelBox.addView(beatLock,new LinearLayout.LayoutParams(-1,dp(15)));
-wheelBox.addView(jog[i],new LinearLayout.LayoutParams(dp(125),dp(125)));
+miniWave[i]=new WaveView(i);wheelBox.addView(miniWave[i],new LinearLayout.LayoutParams(-1,dp(36)));wheelBox.addView(jog[i],new LinearLayout.LayoutParams(dp(125),dp(125)));
    LinearLayout wheelModes=new LinearLayout(this);wheelModes.setGravity(Gravity.CENTER);
    Button slip=btn("SLIP",slipEnabled?Color.rgb(35,120,210):Color.rgb(52,57,66));slip.setTextSize(7);
    slip.setOnClickListener(v->{slipEnabled=!slipEnabled;saveSetting("slip",slipEnabled);
