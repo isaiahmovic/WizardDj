@@ -877,7 +877,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
   GradientDrawable cir=new GradientDrawable();cir.setShape(GradientDrawable.OVAL);cir.setColor(Color.TRANSPARENT);
   cir.setStroke(dp(6),i==0?Color.rgb(0,90,255):Color.rgb(255,0,0));
   jog[i].setBackground(cir);
-  jog[i].setOnTouchListener(new View.OnTouchListener(){float lastX,lastY;double lastAngle;boolean resumeAfterScratch;
+  jog[i].setOnTouchListener(new View.OnTouchListener(){float lastX,lastY;double lastAngle;boolean resumeAfterScratch;long lastSeek;
    public boolean onTouch(View v,MotionEvent e){
     if(e.getAction()==MotionEvent.ACTION_DOWN){
       jogLocked[i]=true;lastX=e.getX();lastY=e.getY();lastAngle=Math.toDegrees(Math.atan2(e.getY()-v.getHeight()/2f,e.getX()-v.getWidth()/2f));resumeAfterScratch=vinylMode&&isPlaying(i);
@@ -887,9 +887,9 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
     if(e.getAction()==MotionEvent.ACTION_MOVE&&p[i]!=null){
      double ang=Math.toDegrees(Math.atan2(e.getY()-v.getHeight()/2f,e.getX()-v.getWidth()/2f));double dAng=ang-lastAngle;if(dAng>180)dAng-=360;if(dAng<-180)dAng+=360;lastAngle=ang;float dx=(float)(dAng*2),dy=0;lastX=e.getX();lastY=e.getY();
      try{
-      if(vinylMode)p[i].seekTo(Math.max(0,Math.min(p[i].getDuration(),
+      long now=System.currentTimeMillis();if(vinylMode&&now-lastSeek>50){lastSeek=now;p[i].seekTo(Math.max(0,Math.min(p[i].getDuration(),
        p[i].getCurrentPosition()+(int)((dx-dy)*scratchSensitivity))));
-      else{pitch[i]=Math.max(1f-pitchRange/100f,Math.min(1f+pitchRange/100f,
+      else if(!vinylMode){pitch[i]=Math.max(1f-pitchRange/100f,Math.min(1f+pitchRange/100f,
        pitch[i]+(dx-dy)*.0005f));applyPitch(i);updateJogLabel(i);}
      }catch(IllegalStateException ignored){}
      return true;
