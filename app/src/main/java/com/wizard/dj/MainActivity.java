@@ -1190,10 +1190,6 @@ return;
    if(eqFx[deck]!=null){eqFx[deck].release();eqFx[deck]=null;}
    if(p[deck]!=null){try{p[deck].stop();}catch(IllegalStateException ignored){}p[deck].release();}
    player=new PcmDeck();p[deck]=player;
-   if(Build.VERSION.SDK_INT>=29){
-     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_ALL).build());
-   }
-   player.load(this,uri);applyVol();cue[deck]=0;hot[deck]=new int[8];hotSet[deck]=new boolean[8];
    bpmHistoryCount[deck]=0;bpmHistoryIndex[deck]=0;detectedBpm[deck]=0;
    refreshMiddlePads(deck);
    title[deck].setText((deck==0?"A  •  ":"B  •  ")+(name==null?"Unknown track":name));
