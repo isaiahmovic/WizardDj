@@ -62,9 +62,9 @@ public class PcmDeck{
    if(track!=null){if(track.getPlayState()!=AudioTrack.PLAYSTATE_PLAYING)track.play();
     track.write(buf,0,buf.length);}
   }});th.start();}
- public void start(){playing=true;}
+ public void start(){playing=true;if(track!=null)track.play();}
  public void pause(){playing=false;if(track!=null)track.pause();}
- public void startScratch(){scratching=true;scratchRate=0;if(track!=null)track.play();}
+ public void startScratch(){scratching=true;if(track!=null)track.play();scratchRate=0;if(track!=null)track.play();}
 public void setScratchRate(double r){scratchRate=Math.max(-4,Math.min(4,r));}
 public void stopScratch(){scratching=false;scratchRate=0;if(!playing&&track!=null)track.pause();}
 public boolean isPlaying(){return playing;}
