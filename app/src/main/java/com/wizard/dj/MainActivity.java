@@ -889,7 +889,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
      try{
       long now=System.currentTimeMillis();if(vinylMode&&now-lastSeek>50){lastSeek=now;p[i].seekTo(Math.max(0,Math.min(p[i].getDuration(),
        p[i].getCurrentPosition()+(int)((dx-dy)*scratchSensitivity))));
-      else if(!vinylMode){pitch[i]=Math.max(1f-pitchRange/100f,Math.min(1f+pitchRange/100f,
+      }else if(!vinylMode){pitch[i]=Math.max(1f-pitchRange/100f,Math.min(1f+pitchRange/100f,
        pitch[i]+(dx-dy)*.0005f));applyPitch(i);updateJogLabel(i);}
      }catch(IllegalStateException ignored){}
      return true;
