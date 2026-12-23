@@ -872,9 +872,9 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
   TextView volumeText=new TextView(this);volumeText.setText("VOL");volumeText.setTextColor(Color.LTGRAY);volumeText.setTextSize(7);
   volumeBox.addView(volumeText,new LinearLayout.LayoutParams(-1,dp(12)));
   volumeBox.addView(volume,new LinearLayout.LayoutParams(-1,0,1));
-  jog[i]=new JogTextView();jog[i].setTextColor(Color.BLACK);jog[i].setGravity(Gravity.CENTER);
+  jog[i]=new JogTextView();jog[i].setTextColor(Color.WHITE);jog[i].setGravity(Gravity.CENTER);
   jog[i].setTextSize(11);jog[i].setMaxLines(3);updateJogLabel(i);
-  GradientDrawable cir=new GradientDrawable();cir.setShape(GradientDrawable.OVAL);cir.setColor(Color.TRANSPARENT);
+  GradientDrawable cir=new GradientDrawable();cir.setShape(GradientDrawable.OVAL);cir.setColor(i==0?Color.rgb(8,25,65):Color.rgb(65,8,18));
   cir.setStroke(dp(6),i==0?Color.rgb(0,90,255):Color.rgb(255,0,0));
   jog[i].setBackground(cir);
   jog[i].setOnTouchListener(new View.OnTouchListener(){float lastX,lastY;double lastAngle;boolean resumeAfterScratch;long lastSeek;
@@ -907,7 +907,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
    beatLock.setOnClickListener(v->{beatLockEnabled=!beatLockEnabled;saveSetting("beat_lock",beatLockEnabled);
     if(beatLockEnabled)syncDeck(i);beatLock.setText(beatLockEnabled?"BEAT LOCK ON":"BEAT LOCK");});
    wheelBox.addView(beatLock,new LinearLayout.LayoutParams(-1,dp(15)));
-miniWave[i]=new WaveView(i);wheelBox.addView(miniWave[i],new LinearLayout.LayoutParams(-1,dp(36)));wheelBox.addView(jog[i],new LinearLayout.LayoutParams(dp(130),dp(125)));
+miniWave[i]=new WaveView(i);wheelBox.addView(miniWave[i],new LinearLayout.LayoutParams(-1,dp(64)));wheelBox.addView(jog[i],new LinearLayout.LayoutParams(dp(150),dp(150)));
    LinearLayout wheelModes=new LinearLayout(this);wheelModes.setGravity(Gravity.CENTER);
    Button slip=btn("SLIP",slipEnabled?Color.rgb(35,120,210):Color.rgb(52,57,66));slip.setTextSize(7);
    slip.setOnClickListener(v->{slipEnabled=!slipEnabled;saveSetting("slip",slipEnabled);
