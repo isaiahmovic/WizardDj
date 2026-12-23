@@ -1133,7 +1133,7 @@ return;
   if(p[i]!=null)p[i].setVolume(vol[i],vol[i]);
  }catch(Exception e){}}
  boolean isPlaying(int i){try{return p[i]!=null&&p[i].isPlaying();}catch(IllegalStateException e){return false;}}
- void setSpeed(int i,float s){if(p[i]!=null)p[i].rate=s;}catch(Exception e){}}
+ void setSpeed(int i,float s){try{if(p[i]!=null)p[i].rate=s;}catch(Exception e){}}
  void brake(int i){if(p[i]==null||!p[i].isPlaying())return;
   new Thread(()->{try{for(float s=pitch[i];s>.15f;s-=.1f){float x=s;runOnUiThread(()->setSpeed(i,x));Thread.sleep(90);}
    runOnUiThread(()->{p[i].pause();play[i].setText("▶");});}catch(Exception e){}}).start();}
