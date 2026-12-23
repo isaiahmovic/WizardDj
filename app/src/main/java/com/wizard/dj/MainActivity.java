@@ -151,14 +151,10 @@ public class MainActivity extends Activity {
  private int pendingPlayDeck=-1;
  private final Animation recordBlink=new AlphaAnimation(1f,.3f);
  private Intent pendingProjectionData;
- private int pendingProjectionResult;
+ private int pendingProjectionResult; private boolean recordArmed;
  private final BroadcastReceiver projectionServiceReceiver=new BroadcastReceiver(){
   @Override public void onReceive(Context context,Intent intent){
-   if(pendingProjectionData!=null){
-    Intent projectionData=pendingProjectionData;
-    pendingProjectionData=null;
-    startRecording(pendingProjectionResult,projectionData);
-   }
+   if(pendingProjectionData!=null){boolean playing=false;try{playing=(p[0]!=null&&p[0].isPlaying())||(p[1]!=null&&p[1].isPlaying());}catch(Exception e){}if(playing){Intent projectionData=pendingProjectionData;pendingProjectionData=null;recordArmed=false;startRecording(pendingProjectionResult,projectionData);}else{recordArmed=true;Toast.makeText(this,"Recording armed: starts when sound starts",Toast.LENGTH_SHORT).show();new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable(){public void run(){if(!recordArmed||pendingProjectionData==null)return;boolean pl=false;try{pl=(p[0]!=null&&p[0].isPlaying())||(p[1]!=null&&p[1].isPlaying());}catch(Exception e){}if(pl){Intent d=pendingProjectionData;pendingProjectionData=null;recordArmed=false;startRecording(pendingProjectionResult,d);}else new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this,300);}},300);}}
   }
  };
  int COL(int i){return i==0?accentColor:Color.rgb(255,91,112);}
@@ -174,9 +170,10 @@ public class MainActivity extends Activity {
   int idx;byte[] data=new byte[0];Paint paint=new Paint();
   WaveView(int i){super(MainActivity.this);idx=i;}
   void setData(byte[] d){byte[] copy=d.clone();post(()->{data=copy;invalidate();});}
-  protected void onDraw(Canvas c){super.onDraw(c);paint.setStrokeWidth(2);
+  public boolean onTouchEvent(MotionEvent e){if(p[idx]!=null&&(e.getAction()==MotionEvent.ACTION_DOWN||e.getAction()==MotionEvent.ACTION_MOVE)){int d=p[idx].getDuration();if(d>0)p[idx].seekTo((int)(Math.max(0,Math.min(1,e.getX()/getWidth()))*d));invalidate();}return true;}
+protected void onDraw(Canvas c){super.onDraw(c);paint.setStrokeWidth(2);
 int w=getWidth(),h=getHeight(),mid=h/2;
-if(data.length==0||p[idx]==null||!isPlaying(idx)){paint.setColor(Color.rgb(40,150,255));c.drawLine(0,mid,w,mid,paint);return;}
+if(data.length==0||p[idx]==null){paint.setColor(Color.rgb(40,150,255));c.drawLine(0,mid,w,mid,paint);return;}
 for(int x=0;x<w;x+=3){int pos=x*data.length/w;int v=Math.abs((data[pos]&0xFF)-128);
 float amp=v/128f;int y=Math.max(1,(int)(Math.pow(amp,1.6)*h*0.36f));
 paint.setColor(v>90?Color.WHITE:v>55?Color.rgb(255,60,60):Color.rgb(40,150,255));
@@ -878,7 +875,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
   jog[i]=new JogTextView();jog[i].setTextColor(Color.BLACK);jog[i].setGravity(Gravity.CENTER);
   jog[i].setTextSize(11);jog[i].setMaxLines(3);updateJogLabel(i);
   GradientDrawable cir=new GradientDrawable();cir.setShape(GradientDrawable.OVAL);cir.setColor(Color.TRANSPARENT);
-  cir.setStroke(dp(4),Color.rgb(105,108,115));
+  cir.setStroke(dp(6),i==0?Color.rgb(0,90,255):Color.rgb(255,0,0));
   jog[i].setBackground(cir);
   jog[i].setOnTouchListener(new View.OnTouchListener(){float lastX,lastY;double lastAngle;boolean resumeAfterScratch;
    public boolean onTouch(View v,MotionEvent e){
@@ -912,7 +909,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
    beatLock.setOnClickListener(v->{beatLockEnabled=!beatLockEnabled;saveSetting("beat_lock",beatLockEnabled);
     if(beatLockEnabled)syncDeck(i);beatLock.setText(beatLockEnabled?"BEAT LOCK ON":"BEAT LOCK");});
    wheelBox.addView(beatLock,new LinearLayout.LayoutParams(-1,dp(15)));
-wheelBox.addView(jog[i],new LinearLayout.LayoutParams(dp(110),dp(110)));
+wheelBox.addView(jog[i],new LinearLayout.LayoutParams(dp(125),dp(125)));
    LinearLayout wheelModes=new LinearLayout(this);wheelModes.setGravity(Gravity.CENTER);
    Button slip=btn("SLIP",slipEnabled?Color.rgb(35,120,210):Color.rgb(52,57,66));slip.setTextSize(7);
    slip.setOnClickListener(v->{slipEnabled=!slipEnabled;saveSetting("slip",slipEnabled);
@@ -1063,7 +1060,8 @@ play[i]=btn("PLAY",Color.rgb(28,112,220));play[i].setTextSize(9);play[i].setOnCl
    if(padPalette==3)return new int[]{Color.rgb(76,80,88),Color.rgb(91,95,103),Color.rgb(106,110,118),Color.rgb(121,125,133)};
    return new int[]{Color.rgb(235,105,42),Color.rgb(207,49,56),Color.rgb(139,62,185),Color.rgb(49,169,91)};
   }
- void toggleStem(int deck,int index){if(index<4)stemOn[deck][index]=!stemOn[deck][index];else for(int k=0;k<4;k++)stemOn[deck][k]=(k==index-4);for(int k=0;k<4;k++)try{if(stemP[deck][k]!=null)stemP[deck][k].setVolume(stemOn[deck][k]?1f:0f,stemOn[deck][k]?1f:0f);}catch(Exception e){}Toast.makeText(this,stemNames[index%4]+(stemOn[deck][index%4]?" ON":" OFF"),Toast.LENGTH_SHORT).show();}
+ void applyStems(int deck){try{if(eqFx[deck]==null)return;short[]r=eqFx[deck].getBandLevelRange();for(short b=0;b<eqFx[deck].getNumberOfBands();b++){int f=eqFx[deck].getCenterFreq(b)/1000;short g=0;if(!stemOn[deck][2]&&f<250)g=r[0];if(!stemOn[deck][0]&&f>=300&&f<=3400)g=r[0];if(!stemOn[deck][3]&&f>3400)g=r[0];if(!stemOn[deck][1]&&(f<120||f>8000))g=r[0];eqFx[deck].setBandLevel(b,g);}}catch(Exception e){}}
+void toggleStem(int deck,int index){if(index<4)stemOn[deck][index]=!stemOn[deck][index];else for(int k=0;k<4;k++)stemOn[deck][k]=(k==index-4);applyStems(deck);Toast.makeText(this,stemNames[index%4]+(stemOn[deck][index%4]?" ON":" OFF"),Toast.LENGTH_SHORT).show();}
  void activatePad(int deck,int index){if(padModeIndex[deck]==4){toggleStem(deck,index);renderSamplePads(deck);return;}
   if(padModeIndex[deck]==0){
 try{
@@ -1091,7 +1089,7 @@ return;
   if(p[deck]==null){Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();return;}
   if(padModeIndex[deck]==2){
    if(!hotSet[deck][index]){hot[deck][index]=quantizedPosition(deck);hotSet[deck][index]=true;}
-   else{p[deck].seekTo(hot[deck][index]);p[deck].start();}
+   else{p[deck].seekTo(hot[deck][index],MediaPlayer.SEEK_CLOSEST);p[deck].start();}
    renderSamplePads(deck);return;
   }
   applyDeckFx(deck,index);
@@ -1103,7 +1101,7 @@ return;
    for(int c=0;c<4;c++){final int n=r*4+c;
     Button pad=btn(fxMode[i]?fx[n]:"HOT\n"+(n+1),fxMode[i]?Color.rgb(52,52,64):COL(i));pad.setTextSize(10);
     pad.setOnClickListener(v->{if(fxMode[i])fx(i,fxMap[n]);
-     else if(p[i]!=null){if(!hotSet[i][n]){hot[i][n]=quantizedPosition(i);hotSet[i][n]=true;Toast.makeText(this,"Hot "+(n+1)+" set",0).show();}else{p[i].seekTo(hot[i][n]);p[i].start();}}});
+     else if(p[i]!=null){if(!hotSet[i][n]){hot[i][n]=quantizedPosition(i);hotSet[i][n]=true;Toast.makeText(this,"Hot "+(n+1)+" set",0).show();}else{p[i].seekTo(hot[i][n],MediaPlayer.SEEK_CLOSEST);p[i].start();}}});
     pad.setOnLongClickListener(v->{hot[i][n]=0;hotSet[i][n]=false;return true;});
     row.addView(pad);}padsBox[i].addView(row);}
  }
