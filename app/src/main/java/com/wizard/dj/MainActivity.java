@@ -1184,12 +1184,12 @@ return;
    loading=-1;
   }}
  void loadTrack(int deck,Uri uri,String name)throws IOException{
-  MediaPlayer player=null;
+  PcmDeck player=null;
   try{
    if(vis[deck]!=null){vis[deck].release();vis[deck]=null;}
    if(eqFx[deck]!=null){eqFx[deck].release();eqFx[deck]=null;}
    if(p[deck]!=null){try{p[deck].stop();}catch(IllegalStateException ignored){}p[deck].release();}
-   player=new MediaPlayer();p[deck]=player;
+   player=new PcmDeck();p[deck]=player;
    if(Build.VERSION.SDK_INT>=29){
     player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
      .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_ALL).build());
