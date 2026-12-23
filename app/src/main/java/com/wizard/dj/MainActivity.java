@@ -1234,6 +1234,7 @@ return;
     loading=libraryDeck;openAudioPicker();
    }
   }
+}
 
  @Override
  protected void onDestroy(){
