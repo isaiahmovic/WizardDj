@@ -1189,7 +1189,7 @@ return;
    if(vis[deck]!=null){vis[deck].release();vis[deck]=null;}
    if(eqFx[deck]!=null){eqFx[deck].release();eqFx[deck]=null;}
    if(p[deck]!=null){try{p[deck].stop();}catch(IllegalStateException ignored){}p[deck].release();}
-   player=new PcmDeck();p[deck]=player;
+   player=new PcmDeck();p[deck]=player;player.load(this,uri);
    bpmHistoryCount[deck]=0;bpmHistoryIndex[deck]=0;detectedBpm[deck]=0;
    refreshMiddlePads(deck);
    title[deck].setText((deck==0?"A  •  ":"B  •  ")+(name==null?"Unknown track":name));
