@@ -72,7 +72,7 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
- MediaPlayer[] p=new MediaPlayer[2];MediaPlayer[][] stemP=new MediaPlayer[2][4];boolean[][] stemOn={{true,true,true,true},{true,true,true,true}};boolean[] stemsActive={false,false};String[] stemNames={"VOCAL","DRUMS","BASS","OTHER"};int[] stemColors={Color.rgb(168,85,247),Color.rgb(59,130,246),Color.rgb(249,115,22),Color.rgb(34,197,94)};float[] pitch={1,1},vol={1,1},deckLevel={.8f,.8f},meterLevel={0,0};
+ PcmDeck[] p=new PcmDeck[2];MediaPlayer[][] stemP=new MediaPlayer[2][4];boolean[][] stemOn={{true,true,true,true},{true,true,true,true}};boolean[] stemsActive={false,false};String[] stemNames={"VOCAL","DRUMS","BASS","OTHER"};int[] stemColors={Color.rgb(168,85,247),Color.rgb(59,130,246),Color.rgb(249,115,22),Color.rgb(34,197,94)};float[] pitch={1,1},vol={1,1},deckLevel={.8f,.8f},meterLevel={0,0};
  int[] cue={0,0};int[][] hot=new int[2][8],eqValues={{50,50,50},{50,50,50}};
  boolean[][] hotSet=new boolean[2][8];
  TextView[] title=new TextView[2],jog=new TextView[2],time=new TextView[2],bpmLabel=new TextView[2];
@@ -627,8 +627,8 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
  String timeFmt(long ms){long seconds=Math.max(0,ms/1000);return String.format(Locale.US,"%02d:%02d",seconds/60,seconds%60);}
  GradientDrawable bg(int c){GradientDrawable g=new GradientDrawable();g.setColor(c);g.setCornerRadius(dp(10));return g;}
  Button btn(String s,int c){
-  Button b=new Button(this);b.setText(s);b.setTextColor(skinTextColor());b.setTextSize(11);b.setAllCaps(false);
-  b.setBackground(bg(c));b.setMinHeight(dp(30));b.setMinimumHeight(dp(30));
+  Button b=new Button(this);b.setText(s);b.setTextColor(skinTextColor());b.setTextSize(11.6f);b.setAllCaps(false);
+  b.setBackground(bg(c));b.setMinHeight(dp(32));b.setMinimumHeight(dp(32));
   b.setPadding(dp(3),0,dp(3),0);b.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));return b;
  }
  void loadSettings(){
@@ -882,21 +882,19 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
     if(e.getAction()==MotionEvent.ACTION_DOWN){
       jogLocked[i]=true;lastX=e.getX();lastY=e.getY();lastAngle=Math.toDegrees(Math.atan2(e.getY()-v.getHeight()/2f,e.getX()-v.getWidth()/2f));resumeAfterScratch=vinylMode&&isPlaying(i);
       scratchStartPosition[i]=p[i]==null?0:p[i].getCurrentPosition();
-     if(resumeAfterScratch)p[i].pause();updateJogLabel(i);return true;
+     if(vinylMode&&p[i]!=null)p[i].startScratch();updateJogLabel(i);return true;
     }
     if(e.getAction()==MotionEvent.ACTION_MOVE&&p[i]!=null){
      double ang=Math.toDegrees(Math.atan2(e.getY()-v.getHeight()/2f,e.getX()-v.getWidth()/2f));double dAng=ang-lastAngle;if(dAng>180)dAng-=360;if(dAng<-180)dAng+=360;lastAngle=ang;float dx=(float)(dAng*2),dy=0;lastX=e.getX();lastY=e.getY();
      try{
-      long now=System.currentTimeMillis();if(vinylMode&&now-lastSeek>50){lastSeek=now;p[i].seekTo(Math.max(0,Math.min(p[i].getDuration(),
-       p[i].getCurrentPosition()+(int)((dx-dy)*scratchSensitivity))));
-      }else if(!vinylMode){pitch[i]=Math.max(1f-pitchRange/100f,Math.min(1f+pitchRange/100f,
+      long now=System.currentTimeMillis();if(vinylMode){p[i].setScratchRate(dx*scratchSensitivity/64.0);}else if(!vinylMode){pitch[i]=Math.max(1f-pitchRange/100f,Math.min(1f+pitchRange/100f,
        pitch[i]+(dx-dy)*.0005f));applyPitch(i);updateJogLabel(i);}
      }catch(IllegalStateException ignored){}
      return true;
     }
     if(e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL){
      jogLocked[i]=false;
-     if(slipEnabled&&p[i]!=null)p[i].seekTo(scratchStartPosition[i]);
+     if(p[i]!=null)p[i].stopScratch();if(slipEnabled&&p[i]!=null)p[i].seekTo(scratchStartPosition[i]);
      if(resumeAfterScratch&&p[i]!=null){p[i].start();applyPitch(i);}
      updateJogLabel(i);v.performClick();return true;
     }
@@ -909,7 +907,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
    beatLock.setOnClickListener(v->{beatLockEnabled=!beatLockEnabled;saveSetting("beat_lock",beatLockEnabled);
     if(beatLockEnabled)syncDeck(i);beatLock.setText(beatLockEnabled?"BEAT LOCK ON":"BEAT LOCK");});
    wheelBox.addView(beatLock,new LinearLayout.LayoutParams(-1,dp(15)));
-miniWave[i]=new WaveView(i);wheelBox.addView(miniWave[i],new LinearLayout.LayoutParams(-1,dp(36)));wheelBox.addView(jog[i],new LinearLayout.LayoutParams(dp(125),dp(125)));
+miniWave[i]=new WaveView(i);wheelBox.addView(miniWave[i],new LinearLayout.LayoutParams(-1,dp(36)));wheelBox.addView(jog[i],new LinearLayout.LayoutParams(dp(130),dp(125)));
    LinearLayout wheelModes=new LinearLayout(this);wheelModes.setGravity(Gravity.CENTER);
    Button slip=btn("SLIP",slipEnabled?Color.rgb(35,120,210):Color.rgb(52,57,66));slip.setTextSize(7);
    slip.setOnClickListener(v->{slipEnabled=!slipEnabled;saveSetting("slip",slipEnabled);
@@ -1020,11 +1018,12 @@ play[i]=btn("PLAY",Color.rgb(28,112,220));play[i].setTextSize(9);play[i].setOnCl
   Toast.makeText(this,names[effect]+" applied",Toast.LENGTH_SHORT).show();
   new Handler(Looper.getMainLooper()).postDelayed(()->setEq(deck,band,original),2500);
  }
+ int pendingSampleIndex=0;
  void addSamplePads(LinearLayout container,boolean right){
   for(int n=0;n<4;n++){
    Button pad=btn("",right?Color.rgb(37,103,206):padColors()[n]);
    pad.setTextSize(8);final int index=n,side=right?1:0;
-   pad.setOnClickListener(v->activatePad(side,index));
+   pad.setOnClickListener(v->activatePad(side,index));pad.setOnLongClickListener(v->{pendingSampleIndex=index;Intent it=new Intent(Intent.ACTION_OPEN_DOCUMENT);it.setType("audio/*");startActivityForResult(it,9);return true;});
    container.addView(pad,new LinearLayout.LayoutParams(0,dp(28),1));
   }
   renderSamplePads(right?1:0);
@@ -1134,7 +1133,7 @@ return;
   if(p[i]!=null)p[i].setVolume(vol[i],vol[i]);
  }catch(Exception e){}}
  boolean isPlaying(int i){try{return p[i]!=null&&p[i].isPlaying();}catch(IllegalStateException e){return false;}}
- void setSpeed(int i,float s){try{p[i].setPlaybackParams(p[i].getPlaybackParams().setSpeed(s));}catch(Exception e){}}
+ void setSpeed(int i,float s){if(p[i]!=null)p[i].rate=s;}catch(Exception e){}}
  void brake(int i){if(p[i]==null||!p[i].isPlaying())return;
   new Thread(()->{try{for(float s=pitch[i];s>.15f;s-=.1f){float x=s;runOnUiThread(()->setSpeed(i,x));Thread.sleep(90);}
    runOnUiThread(()->{p[i].pause();play[i].setText("▶");});}catch(Exception e){}}).start();}
@@ -1171,6 +1170,7 @@ return;
   if(r!=REQUEST_AUDIO)return;
   if(res!=RESULT_OK||data==null||loading<0){loading=-1;return;}
   Uri uri=data.getData();
+  if(req==9){try{java.io.File dir=new java.io.File("/storage/emulated/0/samples");dir.mkdirs();java.io.InputStream in=getContentResolver().openInputStream(uri);java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(dir,"s"+pendingSampleIndex+".mp3"));byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);in.close();out.close();Toast.makeText(this,"Sample saved pad "+(pendingSampleIndex+1),Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Save failed: "+e.getMessage(),Toast.LENGTH_LONG).show();}return;}
   if(uri==null){loading=-1;return;}
   try{
    final int takeFlags=data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
@@ -1194,7 +1194,7 @@ return;
     player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
      .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_ALL).build());
    }
-   player.setDataSource(this,uri);player.prepare();applyVol();cue[deck]=0;hot[deck]=new int[8];hotSet[deck]=new boolean[8];
+   player.load(this,uri);applyVol();cue[deck]=0;hot[deck]=new int[8];hotSet[deck]=new boolean[8];
    bpmHistoryCount[deck]=0;bpmHistoryIndex[deck]=0;detectedBpm[deck]=0;
    refreshMiddlePads(deck);
    title[deck].setText((deck==0?"A  •  ":"B  •  ")+(name==null?"Unknown track":name));
