@@ -1195,7 +1195,7 @@ if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper()){new Thread((
    else{
     loading=libraryDeck;openAudioPicker();
    }
-  }
+}
 }
 
 }
