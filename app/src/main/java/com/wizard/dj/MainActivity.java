@@ -193,10 +193,10 @@ public void setData(byte[] v){invalidate();}
 super.onDraw(canvas);
 float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(cx,cy)*.99f;
 needlePaint.setStyle(Paint.Style.FILL);
-needlePaint.setColor(Color.rgb(235,238,242));canvas.drawCircle(cx,cy,r,needlePaint);
-needlePaint.setColor(Color.rgb(180,186,195));canvas.drawCircle(cx,cy,r*.94f,needlePaint);
+needlePaint.setColor(Color.WHITE);canvas.drawCircle(cx,cy,r,needlePaint);
+needlePaint.setColor(Color.BLACK);canvas.drawCircle(cx,cy,r*.94f,needlePaint);
 needlePaint.setColor(Color.rgb(18,18,20));canvas.drawCircle(cx,cy,r*.90f,needlePaint);
-needlePaint.setColor(Color.rgb(210,0,0));canvas.drawCircle(cx,cy,r*.36f,needlePaint);
+needlePaint.setColor(Color.RED);canvas.drawCircle(cx,cy,r*.36f,needlePaint);
 needlePaint.setColor(Color.BLACK);canvas.drawCircle(cx,cy,r*.12f,needlePaint);
 double angle=Math.toRadians(rotation-90);
 needlePaint.setColor(Color.WHITE);needlePaint.setStrokeWidth(dp(5));needlePaint.setStrokeCap(Paint.Cap.ROUND);
@@ -472,7 +472,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
    .setNeutralButton("BROWSE FILES",(d,w)->{loading=deck;openAudioPicker();}).create();
   list.setOnItemClickListener((parent,view,position,id)->{
    String selected=adapter.getItem(position);
-   try{if(position<filteredUris.size())loadTrack(deck,filteredUris.get(position),selected);}
+   try{if(position<filteredUris.size())loadTrack(deck,filteredUris.get(position),selected);}catch(Exception e){}
    dialog.dismiss();
   });
   search.addTextChangedListener(new TextWatcher(){
@@ -563,7 +563,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
   recording=false;
   recordButton.setEnabled(false);recordButton.setText("SAVING…");
   recordStatus.clearAnimation();recordStatus.setTextColor(Color.LTGRAY);recordStatus.setText("● SAVING");
-  try{if(audioRecord!=null&&audioRecord.getRecordingState()==AudioRecord.RECORDSTATE_RECORDING)audioRecord.stop();}
+  try{if(audioRecord!=null&&audioRecord.getRecordingState()==AudioRecord.RECORDSTATE_RECORDING)audioRecord.stop();}catch(Exception e){}
  }
  void recordMix(AudioRecord recorder,Mp3Encoder encoder,MediaProjection projection,ParcelFileDescriptor file,
                 FileOutputStream output,Uri destination,int sampleRate){
@@ -692,14 +692,14 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
   addSettingsSection(list,"COLOR");
   addSettingsRow(list,"App accent","Blue / cyan / red / green",()->chooseSetting("Accent color",
    new String[]{"Blue","Cyan","Red","Green","Purple"},0,n->{accentColor=new int[]{
-    Color.rgb(40,150,255),Color.CYAN,Color.rgb(245,72,78),Color.rgb(52,190,115),Color.rgb(160,84,220)}[n];
+    Color.rgb(40,150,255),Color.BLUE,Color.rgb(245,72,78),Color.rgb(52,190,115),Color.rgb(160,84,220)}[n];
     getSharedPreferences("mixer_settings",MODE_PRIVATE).edit().putInt("accent",accentColor).apply();refreshMixerAndSettings();
    }));
   addSettingsRow(list,"Waveform colors","Blue / green / yellow / red",()->chooseSetting("Waveform palette",
    new String[]{"Blue","Green","Yellow","Red"},waveformTheme,n->{waveformTheme=n;saveSetting("waveform_theme",n);refreshMixerAndSettings();}));
   addSettingsRow(list,"Jog wheel color","White / blue / red / gold",()->chooseSetting("Jog wheel color",
    new String[]{"White","Blue","Red","Gold"},jogColor==Color.WHITE?0:jogColor==Color.RED?2:jogColor==Color.YELLOW?3:1,n->{
-    jogColor=new int[]{Color.WHITE,Color.CYAN,Color.RED,Color.rgb(255,196,64)}[n];
+    jogColor=new int[]{Color.WHITE,Color.BLUE,Color.RED,Color.YELLOW}[n];
     getSharedPreferences("mixer_settings",MODE_PRIVATE).edit().putInt("jog_color",jogColor).apply();refreshMixerAndSettings();
    }));
   addSettingsRow(list,"Pad colors",new String[]{"Reference","Neon","Pastel","Monochrome"}[padPalette],()->chooseSetting("Pad colors",
@@ -806,7 +806,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
     });
     effect.setOnLongClickListener(v->{
      if(middlePadMode[i]<2){int cueIndex=n+(middlePadMode[i]*4);hot[i][cueIndex]=0;hotSet[i][cueIndex]=false;
-     return false;
+     return false;}return true;
     });
     effect.setMinHeight(dp(20));effect.setMinimumHeight(dp(20));
     row.addView(effect,new LinearLayout.LayoutParams(0,dp(20),1));
