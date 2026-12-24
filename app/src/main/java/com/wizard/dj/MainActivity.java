@@ -1184,6 +1184,7 @@ if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper()){new Thread((
    if(pendingPlayDeck>=0){int deck=pendingPlayDeck;pendingPlayDeck=-1;togglePlayback(deck);}
    return;
   }
+}
   if(requestCode==REQUEST_RECORD_PERMISSION){
    if(grantResults.length>0&&grantResults[0]==PackageManager.PERMISSION_GRANTED){
     for(int i=0;i<2;i++)if(p[i]!=null)startAlive(i);
