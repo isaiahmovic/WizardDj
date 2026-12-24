@@ -856,7 +856,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
   TextView volumeText=new TextView(this);volumeText.setText("VOL");volumeText.setTextColor(Color.LTGRAY);volumeText.setTextSize(7);
   volumeBox.addView(volumeText,new LinearLayout.LayoutParams(-1,dp(12)));
   volumeBox.addView(volume,new LinearLayout.LayoutParams(-1,0,1));
-  jog[i]=new JogTextView();jog[i].deckColor=i==0?Color.BLUE:Color.RED;jog[i].setTextColor(Color.WHITE);jog[i].setGravity(Gravity.CENTER);
+  jog[i]=new JogTextView();((JogTextView)jog[i]).deckColor=i==0?Color.BLUE:Color.RED;jog[i].setTextColor(Color.WHITE);jog[i].setGravity(Gravity.CENTER);
   jog[i].setTextSize(11);jog[i].setMaxLines(3);updateJogLabel(i);
   GradientDrawable cir=new GradientDrawable();cir.setShape(GradientDrawable.OVAL);cir.setColor(i==0?Color.rgb(0,90,255):Color.rgb(255,0,60));
   cir.setStroke(dp(6),i==0?Color.rgb(0,90,255):Color.rgb(255,0,0));
