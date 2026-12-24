@@ -936,6 +936,7 @@ miniWave[i]=new WaveView(i);wheelBox.addView(miniWave[i],new LinearLayout.Layout
 final boolean[] preview={false};final boolean[] slid={false};final boolean[] keep={false};final float[] downX={0};
 final android.os.Handler cueHandler=new android.os.Handler(android.os.Looper.getMainLooper());
 final Runnable previewStart=()->{if(p[i]!=null&&cue[i]!=0){preview[0]=true;p[i].seekTo(cue[i]);p[i].start();}};
+Runnable keepStart=()->{keep[0]=true;};
 cueButton.setOnTouchListener((v,event)->{
 if(event.getAction()==android.view.MotionEvent.ACTION_DOWN){downX[0]=event.getX();slid[0]=false;keep[0]=false;cueHandler.postDelayed(previewStart,350);cueHandler.postDelayed(keepStart,3000);return true;}
 if(event.getAction()==android.view.MotionEvent.ACTION_MOVE){float dx=event.getX()-downX[0];if(dx>50){slid[0]=true;if(!preview[0]&&cue[i]!=0){preview[0]=true;p[i].seekTo(cue[i]);p[i].start();}}return true;}
