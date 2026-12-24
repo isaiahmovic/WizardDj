@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
  private final long[] loopStartMs={0,0};
  private final long[] loopLengthMs={0,0};
  private final boolean[] loopArmed={false,false};
- private final int[] scratchStartPosition={0,0};
+ private final int[] scratchStartPosition={0,0};private final float[] smoothRate=new float[2];private final long[] lastScratchT=new long[2];
  private boolean settingsVisible;
  private final String[] padModes={"SAMPLER","LOOP","HOT CUE","INSTANT","STEMS"};
  private final int[] padModeIndex={0,1};
@@ -182,7 +182,7 @@ public void setData(byte[] v){invalidate();}
 
  class JogTextView extends TextView{
   private final Paint needlePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
-  float rotation;
+  float rotation;int deckColor=Color.RED;
   JogTextView(){super(MainActivity.this);}
   @Override protected void onMeasure(int widthSpec,int heightSpec){
    super.onMeasure(widthSpec,heightSpec);
@@ -196,7 +196,7 @@ needlePaint.setStyle(Paint.Style.FILL);
 needlePaint.setColor(Color.WHITE);canvas.drawCircle(cx,cy,r,needlePaint);
 needlePaint.setColor(Color.BLACK);canvas.drawCircle(cx,cy,r*.94f,needlePaint);
 needlePaint.setColor(Color.rgb(18,18,20));canvas.drawCircle(cx,cy,r*.90f,needlePaint);
-needlePaint.setColor(Color.RED);canvas.drawCircle(cx,cy,r*.36f,needlePaint);
+needlePaint.setColor(deckColor);canvas.drawCircle(cx,cy,r*.36f,needlePaint);
 needlePaint.setColor(Color.BLACK);canvas.drawCircle(cx,cy,r*.12f,needlePaint);
 double angle=Math.toRadians(rotation-90);
 needlePaint.setColor(Color.WHITE);needlePaint.setStrokeWidth(dp(5));needlePaint.setStrokeCap(Paint.Cap.ROUND);
@@ -856,7 +856,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
   TextView volumeText=new TextView(this);volumeText.setText("VOL");volumeText.setTextColor(Color.LTGRAY);volumeText.setTextSize(7);
   volumeBox.addView(volumeText,new LinearLayout.LayoutParams(-1,dp(12)));
   volumeBox.addView(volume,new LinearLayout.LayoutParams(-1,0,1));
-  jog[i]=new JogTextView();jog[i].setTextColor(Color.WHITE);jog[i].setGravity(Gravity.CENTER);
+  jog[i]=new JogTextView();jog[i].deckColor=i==0?Color.BLUE:Color.RED;jog[i].setTextColor(Color.WHITE);jog[i].setGravity(Gravity.CENTER);
   jog[i].setTextSize(11);jog[i].setMaxLines(3);updateJogLabel(i);
   GradientDrawable cir=new GradientDrawable();cir.setShape(GradientDrawable.OVAL);cir.setColor(i==0?Color.rgb(0,90,255):Color.rgb(255,0,60));
   cir.setStroke(dp(6),i==0?Color.rgb(0,90,255):Color.rgb(255,0,0));
@@ -865,13 +865,13 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
    public boolean onTouch(View v,MotionEvent e){
     if(e.getAction()==MotionEvent.ACTION_DOWN){
       jogLocked[i]=true;lastX=e.getX();lastY=e.getY();lastAngle=Math.toDegrees(Math.atan2(e.getY()-v.getHeight()/2f,e.getX()-v.getWidth()/2f));resumeAfterScratch=vinylMode&&isPlaying(i);
-      scratchStartPosition[i]=p[i]==null?0:p[i].getCurrentPosition();
+      scratchStartPosition[i]=p[i]==null?0:p[i].getCurrentPosition();smoothRate[i]=0;lastScratchT[i]=System.currentTimeMillis();
      if(vinylMode&&p[i]!=null)p[i].startScratch();updateJogLabel(i);return true;
     }
     if(e.getAction()==MotionEvent.ACTION_MOVE&&p[i]!=null){
      double ang=Math.toDegrees(Math.atan2(e.getY()-v.getHeight()/2f,e.getX()-v.getWidth()/2f));double dAng=ang-lastAngle;if(dAng>180)dAng-=360;if(dAng<-180)dAng+=360;lastAngle=ang;float dx=(float)(dAng*2),dy=0;lastX=e.getX();lastY=e.getY();
      try{
-      long now=System.currentTimeMillis();if(vinylMode){p[i].setScratchRate(dx*scratchSensitivity/64.0);}else if(!vinylMode){pitch[i]=Math.max(1f-pitchRange/100f,Math.min(1f+pitchRange/100f,
+      long now=System.currentTimeMillis();if(vinylMode){p[i].setScratchRate(smoothRate[i]=(float)(smoothRate[i]*0.65+dx*scratchSensitivity/64.0*0.35));}else if(!vinylMode){pitch[i]=Math.max(1f-pitchRange/100f,Math.min(1f+pitchRange/100f,
        pitch[i]+(dx-dy)*.0005f));applyPitch(i);updateJogLabel(i);}
      }catch(IllegalStateException ignored){}
      return true;
