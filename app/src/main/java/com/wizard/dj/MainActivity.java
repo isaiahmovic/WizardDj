@@ -1216,4 +1216,4 @@ if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper()){new Thread((
   if(settingsVisible){showMixerScreen();return;}
   super.onBackPressed();
  }
-}
+}}
