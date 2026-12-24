@@ -942,7 +942,7 @@ if(event.getAction()==android.view.MotionEvent.ACTION_MOVE){float dx=event.getX(
 if(event.getAction()==android.view.MotionEvent.ACTION_UP||event.getAction()==android.view.MotionEvent.ACTION_CANCEL){
 cueHandler.removeCallbacks(previewStart);cueHandler.removeCallbacks(keepStart);
 float dx=event.getX()-downX[0];
-else if(preview[0]&&(slid[0]||keep[0])){preview[0]=false;}
+if(Math.abs(dx)>60){}else if(preview[0]&&(slid[0]||keep[0])){preview[0]=false;}
 else if(preview[0]){preview[0]=false;p[i].pause();p[i].seekTo(cue[i]);}
 else{p[i].seekTo(cue[i]);p[i].start();}
 return true;}
@@ -1051,7 +1051,7 @@ mp.prepare();samplePlayers[sid]=mp;
 MediaPlayer mp=samplePlayers[sid];
 if(mp.isPlaying())mp.pause();else mp.start();
 return;
-}
+}catch(Exception e){}
   if(padModeIndex[deck]==1){
    int bpm=detectedBpm[deck]>0?detectedBpm[deck]:120;
    double beats=new double[]{.25,.5,1,2,4,8,16,32}[Math.min(index,7)];
