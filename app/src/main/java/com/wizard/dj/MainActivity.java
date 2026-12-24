@@ -1051,7 +1051,7 @@ mp.prepare();samplePlayers[sid]=mp;
 MediaPlayer mp=samplePlayers[sid];
 if(mp.isPlaying())mp.pause();else mp.start();
 return;
-}catch(Exception e){}
+}catch(Exception e){}}
   if(padModeIndex[deck]==1){
    int bpm=detectedBpm[deck]>0?detectedBpm[deck]:120;
    double beats=new double[]{.25,.5,1,2,4,8,16,32}[Math.min(index,7)];
@@ -1071,7 +1071,7 @@ return;
   for(int r=0;r<2;r++){LinearLayout row=new LinearLayout(this);
    for(int c=0;c<4;c++){final int n=r*4+c;
     Button pad=btn(fxMode[i]?fx[n]:"HOT\n"+(n+1),fxMode[i]?Color.rgb(52,52,64):COL(i));pad.setTextSize(10);
-    pad.setOnClickListener(v->{if(fxMode[i])fx(i,fxMap[n]);
+    pad.setOnClickListener(v->{if(fxMode[i])fx(i,fxMap[n]);else activatePad(i,n);});
     pad.setOnLongClickListener(v->{hot[i][n]=0;hotSet[i][n]=false;return true;});
     row.addView(pad);}padsBox[i].addView(row);}
  }
