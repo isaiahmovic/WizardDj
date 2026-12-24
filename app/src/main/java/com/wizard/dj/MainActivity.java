@@ -1169,7 +1169,6 @@ if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper()){new Thread((
    p[deck]=null;throw new IOException("Unable to load selected audio",e);
   }
  }
-}
 
  @Override
  public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
