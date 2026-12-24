@@ -1150,7 +1150,7 @@ return;
   }catch(Exception e){
   }finally{
    loading=-1;
-  }}
+}
 }
  void loadTrack(int deck,Uri uri,String name)throws IOException{
 if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper()){new Thread(()->{try{loadTrack(deck,uri,name);}catch(Exception e){runOnUiThread(()->android.widget.Toast.makeText(this,"Could not load song",android.widget.Toast.LENGTH_LONG).show());}}).start();return;}
