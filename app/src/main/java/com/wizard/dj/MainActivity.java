@@ -1126,9 +1126,10 @@ return;
      getContentResolver().takePersistableUriPermission(imageUri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
      wallpaper.setImageURI(imageUri);
      getPreferences(MODE_PRIVATE).edit().putString(WALLPAPER_URI,imageUri.toString()).apply();
-   }
+}catch(Exception e){}
    return;
   }
+}
   if(r==REQUEST_MEDIA_PROJECTION){
    if(res==RESULT_OK&&data!=null){
     pendingProjectionData=data;pendingProjectionResult=res;
