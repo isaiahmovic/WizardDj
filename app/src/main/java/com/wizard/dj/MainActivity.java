@@ -1037,7 +1037,8 @@ play[i]=btn("PLAY",Color.rgb(28,112,220));play[i].setTextSize(9);play[i].setOnCl
    return new int[]{Color.rgb(235,105,42),Color.rgb(207,49,56),Color.rgb(139,62,185),Color.rgb(49,169,91)};
   }
  void applyStems(int deck){try{if(eqFx[deck]==null)return;short[]r=eqFx[deck].getBandLevelRange();for(short b=0;b<eqFx[deck].getNumberOfBands();b++){int f=eqFx[deck].getCenterFreq(b)/1000;short g=0;if(!stemOn[deck][2]&&f<250)g=r[0];if(!stemOn[deck][0]&&f>=300&&f<=3400)g=r[0];if(!stemOn[deck][3]&&f>3400)g=r[0];if(!stemOn[deck][1]&&(f<120||f>8000))g=r[0];eqFx[deck].setBandLevel(b,g);}}catch(Exception e){}}
- void activatePad(int deck,int index){if(padModeIndex[deck]==4){toggleStem(deck,index);renderSamplePads(deck);return;}
+ void toggleStem(int deck,int index){stemOn[deck][index%4]=!stemOn[deck][index%4];stemsActive[deck]=true;applyStems(deck);}
+void activatePad(int deck,int index){if(padModeIndex[deck]==4){toggleStem(deck,index);renderSamplePads(deck);return;}
   if(padModeIndex[deck]==0){
 try{
 int sid=index;
