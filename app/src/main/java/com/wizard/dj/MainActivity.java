@@ -154,7 +154,6 @@ public class MainActivity extends Activity {
  private int pendingProjectionResult; private boolean recordArmed;
  private final BroadcastReceiver projectionServiceReceiver=new BroadcastReceiver(){
   @Override public void onReceive(Context context,Intent intent){
-   if(pendingProjectionData!=null){boolean playing=false;try{playing=(p[0]!=null&&p[0].isPlaying())||(p[1]!=null&&p[1].isPlaying());}catch(Exception e){}if(playing){Intent projectionData=pendingProjectionData;pendingProjectionData=null;recordArmed=false;startRecording(pendingProjectionResult,projectionData);}else{recordArmed=true;Toast.makeText(MainActivity.this,"Recording armed: starts when sound starts",Toast.LENGTH_SHORT).show();new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable(){public void run(){if(!recordArmed||pendingProjectionData==null)return;boolean pl=false;try{pl=(p[0]!=null&&p[0].isPlaying())||(p[1]!=null&&p[1].isPlaying());}catch(Exception e){}if(pl){Intent d=pendingProjectionData;pendingProjectionData=null;recordArmed=false;startRecording(pendingProjectionResult,d);}else new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this,300);}},300);}}
   }
  };
  int COL(int i){return i==0?accentColor:Color.rgb(255,91,112);}
@@ -167,20 +166,20 @@ public class MainActivity extends Activity {
   bar.setMinHeight(dp(14));bar.setMinimumHeight(dp(14));
  }
  class WaveView extends View{
-  int idx;byte[] data=new byte[0];Paint paint=new Paint();
-  WaveView(int i){super(MainActivity.this);idx=i;}
-  void setData(byte[] d){byte[] copy=d.clone();post(()->{data=copy;invalidate();});}
-  public boolean onTouchEvent(MotionEvent e){if(p[idx]!=null&&(e.getAction()==MotionEvent.ACTION_DOWN||e.getAction()==MotionEvent.ACTION_MOVE)){int d=p[idx].getDuration();if(d>0)p[idx].seekTo((int)(Math.max(0,Math.min(1,e.getX()/getWidth()))*d));invalidate();}return true;}
-protected void onDraw(Canvas c){super.onDraw(c);paint.setStrokeWidth(2);
-int w=getWidth(),h=getHeight(),mid=h/2;
-if(data.length==0||p[idx]==null){paint.setColor(Color.rgb(40,150,255));c.drawLine(0,mid,w,mid,paint);return;}
-for(int x=0;x<w;x+=3){int pos=x*data.length/w;int v=Math.abs((data[pos]&0xFF)-128);
-float amp=v/128f;int y=Math.max(1,(int)(Math.pow(amp,1.6)*h*0.36f));
-paint.setColor(v>90?Color.WHITE:v>55?Color.rgb(255,60,60):Color.rgb(40,150,255));
-c.drawLine(x,mid-y,x,mid+y,paint);}
-paint.setColor(Color.WHITE);paint.setStrokeWidth(2);c.drawLine(w/2f,0,w/2f,h,paint);
+final int deck;int waveColor;float lastX;
+WaveView(int d){super(MainActivity.this);deck=d;waveColor=d==0?0xff1e90ff:0xffff2222;setBackgroundColor(0xff050505);}
+Object player(){try{for(java.lang.reflect.Field f:MainActivity.this.getClass().getDeclaredFields()){f.setAccessible(true);Object v=f.get(MainActivity.this);if(v!=null&&v.getClass().isArray()&&v.getClass().getComponentType().getSimpleName().contains("Pcm"))return java.lang.reflect.Array.get(v,deck);}}catch(Exception e){}return null;}
+Object samples(Object p){Object best=null;int len=0;try{for(java.lang.reflect.Field f:p.getClass().getDeclaredFields()){f.setAccessible(true);Object v=f.get(p);if(v!=null&&v.getClass().isArray()&&(v instanceof float[]||v instanceof short[])){int l=java.lang.reflect.Array.getLength(v);if(l>len){len=l;best=v;}}}}catch(Exception e){}return best;}
+java.lang.reflect.Field posField(Object p){try{for(java.lang.reflect.Field f:p.getClass().getDeclaredFields()){String n=f.getName().toLowerCase();if((f.getType()==int.class||f.getType()==long.class)&&(n.contains("pos")||n.contains("frame")||n.contains("cursor")||n.contains("index"))){f.setAccessible(true);return f;}}}catch(Exception e){}return null;}
+float amp(Object a,int idx){if(a instanceof float[])return Math.abs(((float[])a)[idx]);return Math.abs(((short[])a)[idx]/32768f);}
+protected void onDraw(android.graphics.Canvas c){super.onDraw(c);int w=getWidth(),h=getHeight();android.graphics.Paint p=new android.graphics.Paint();p.setColor(waveColor);p.setStrokeWidth(3f);Object pl=player();Object a=pl==null?null:samples(pl);if(a==null){c.drawLine(0,h/2f,w,h/2f,p);return;}int len=java.lang.reflect.Array.getLength(a);long pos=0;try{long cur=((Number)pl.getClass().getMethod("getCurrentPosition").invoke(pl)).longValue();long dur=((Number)pl.getClass().getMethod("getDuration").invoke(pl)).longValue();if(dur>0)pos=len*cur/dur;}catch(Exception e){}
+int spp=Math.max(1,len/Math.max(1,w));long start=Math.max(0,pos-(long)w*spp/2);if(pos==0)start=0;
+for(int x=0;x<w;x+=3){float peak=0;long b=start+(long)x*spp;for(int q=0;q<spp;q+=Math.max(1,spp/16)){long idx=b+q;if(idx<len)peak=Math.max(peak,amp(a,(int)idx));}float bh=Math.max(2f,Math.min(1f,peak)*h*0.92f);c.drawLine(x,(h-bh)/2f,x,(h+bh)/2f,p);}
+p.setColor(0xffffffff);p.setStrokeWidth(2f);c.drawLine(w/2f,0,w/2f,h,p);postInvalidateDelayed(50);}
+public boolean onTouchEvent(android.view.MotionEvent e){if(e.getAction()==android.view.MotionEvent.ACTION_DOWN)lastX=e.getX();if(e.getAction()==android.view.MotionEvent.ACTION_MOVE){Object pl=player();Object a=pl==null?null:samples(pl);if(pl!=null&&a!=null){int len=java.lang.reflect.Array.getLength(a);int spp=Math.max(1,len/Math.max(1,getWidth()));try{long cur=((Number)pl.getClass().getMethod("getCurrentPosition").invoke(pl)).longValue();long dur=((Number)pl.getClass().getMethod("getDuration").invoke(pl)).longValue();long np=Math.max(0,Math.min(len-1,len*cur/Math.max(1,dur)+(long)((lastX-e.getX())*spp)));pl.getClass().getMethod("seekTo",int.class).invoke(pl,(int)(np*dur/len));}catch(Exception ex){}}lastX=e.getX();invalidate();}return true;}
+public void setData(byte[] v){invalidate();}
 }
- }
+
  class JogTextView extends TextView{
   private final Paint needlePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
   float rotation;
@@ -307,7 +306,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
    trackInfo.setTextColor(i==0?COL(0):COL(1));trackInfo.setTextSize(8);trackInfo.setGravity(Gravity.CENTER);
    waveformColumn.addView(trackInfo,new LinearLayout.LayoutParams(-1,dp(18)));
    wave[i]=new WaveView(i);waveformColumn.addView(wave[i],new LinearLayout.LayoutParams(-1,0,1));
-   prog[i]=new SeekBar(this);styleSeekBar(prog[i],COL(i));prog[i].setPadding(dp(3),0,dp(3),0);
+   prog[i]=new SeekBar(this);prog[i].setVisibility(View.GONE);styleSeekBar(prog[i],COL(i));prog[i].setPadding(dp(3),0,dp(3),0);
    final int deckIndex=i;
    prog[i].setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
     public void onProgressChanged(SeekBar s,int v,boolean user){if(user&&p[deckIndex]!=null)p[deckIndex].seekTo(v);}
@@ -383,7 +382,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
    }
   }).start();}
  }
- void startAlive(int i){
+ void startAlive(int i){if(true)return;
   if(p[i]==null)return;
   if(Build.VERSION.SDK_INT>=23&&checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){
    try{if(vis[i]!=null)vis[i].release();vis[i]=new Visualizer(p[i].getAudioSessionId());
@@ -397,7 +396,6 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
       recordBpmSample(i,meterLevel[i]);
      }
      public void onFftDataCapture(Visualizer v,byte[] d,int r){}},Visualizer.getMaxCaptureRate()/2,true,false);
-    vis[i].setEnabled(true);}catch(Exception e){Toast.makeText(this,"Live waveform unavailable",Toast.LENGTH_SHORT).show();}
   }
   try{
    if(eqFx[i]!=null)eqFx[i].release();eqFx[i]=new Equalizer(0,p[i].getAudioSessionId());eqFx[i].setEnabled(true);
@@ -461,9 +459,7 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
     labels.add(artist==null||artist.isEmpty()?name:name+"  •  "+artist);
    }
   }catch(SecurityException e){
-   Toast.makeText(this,"Audio library permission is unavailable",Toast.LENGTH_LONG).show();return;
   }catch(Exception e){
-   Toast.makeText(this,"Could not read the phone library",Toast.LENGTH_LONG).show();return;
   }
   LinearLayout content=new LinearLayout(this);content.setOrientation(1);content.setPadding(dp(12),dp(8),dp(12),dp(8));content.setMinimumHeight(dp(240));
   EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Search songs on this phone");
@@ -477,7 +473,6 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
   list.setOnItemClickListener((parent,view,position,id)->{
    String selected=adapter.getItem(position);
    try{if(position<filteredUris.size())loadTrack(deck,filteredUris.get(position),selected);}
-   catch(IOException e){Toast.makeText(this,"Could not load this audio file",Toast.LENGTH_LONG).show();}
    dialog.dismiss();
   });
   search.addTextChangedListener(new TextWatcher(){
@@ -509,8 +504,6 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
  }
  void toggleRecording(){
   if(recording){stopRecording();return;}
-  if(recordingFormat!=0){Toast.makeText(this,"WAV and AAC recording are not implemented yet; select MP3",Toast.LENGTH_LONG).show();return;}
-  if(Build.VERSION.SDK_INT<29){Toast.makeText(this,"Mix recording requires Android 10 or later",Toast.LENGTH_LONG).show();return;}
   if(!hasRecordAudioPermission()){
    requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},REQUEST_RECORD_PERMISSION);
    return;
@@ -571,7 +564,6 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
   recordButton.setEnabled(false);recordButton.setText("SAVING…");
   recordStatus.clearAnimation();recordStatus.setTextColor(Color.LTGRAY);recordStatus.setText("● SAVING");
   try{if(audioRecord!=null&&audioRecord.getRecordingState()==AudioRecord.RECORDSTATE_RECORDING)audioRecord.stop();}
-  catch(IllegalStateException e){Toast.makeText(this,"Could not stop the recorder cleanly",Toast.LENGTH_LONG).show();}
  }
  void recordMix(AudioRecord recorder,Mp3Encoder encoder,MediaProjection projection,ParcelFileDescriptor file,
                 FileOutputStream output,Uri destination,int sampleRate){
@@ -619,7 +611,6 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
    recording=false;audioRecord=null;mp3Encoder=null;recordingOutput=null;recordingFile=null;mediaProjection=null;recordingUri=null;
    recordButton.setEnabled(true);recordButton.setText("REC");
    recordStatus.clearAnimation();recordStatus.setTextColor(Color.LTGRAY);recordStatus.setText("● READY");
-   Toast.makeText(this,saved?"Saved to Music/"+musicFolder+"/"+recordingName:"Recording could not be saved",Toast.LENGTH_LONG).show();
    stopService(new Intent(this,MixCaptureService.class));
   });
  }
@@ -721,7 +712,6 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
   addSettingsSection(list,"DECKS");
   addSettingsRow(list,"Deck layout",deckCount+" decks",()->chooseSetting("Deck layout",
    new String[]{"2 decks","4 decks"},deckCount==2?0:1,n->{
-    if(n==1){Toast.makeText(this,"4-deck playback is not available in this build",Toast.LENGTH_LONG).show();return;}
     deckCount=2;saveSetting("deck_count",2);
    }));
   addSettingsSection(list,"AUDIO");
@@ -771,20 +761,16 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
  }
  void saveMusicFolder(EditText input){
   String folder=input.getText().toString().trim().replaceAll("[^A-Za-z0-9 _-]","");
-  if(folder.isEmpty()){Toast.makeText(this,"Enter a valid folder name",Toast.LENGTH_SHORT).show();return;}
   musicFolder=folder;getSharedPreferences("mixer_settings",MODE_PRIVATE).edit().putString("music_folder",folder).apply();
   showSettings();
  }
  void rescanLibrary(){
-  if(!hasLibraryPermission()){Toast.makeText(this,"Allow music access to rescan songs",Toast.LENGTH_SHORT).show();load(-1);return;}
   int count=0;
   try(Cursor cursor=getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
    new String[]{MediaStore.Audio.Media._ID},MediaStore.Audio.Media.IS_MUSIC+"!=0",null,null)){
    if(cursor!=null)count=cursor.getCount();
   }catch(Exception e){
-   Toast.makeText(this,"Could not rescan the phone library",Toast.LENGTH_LONG).show();return;
   }
-  Toast.makeText(this,"Library refreshed: "+count+" songs",Toast.LENGTH_LONG).show();
  }
  void addToggleSetting(LinearLayout list,String label,boolean checked,java.util.function.Consumer<Boolean> action){
   addSettingsRow(list,label,checked?"On":"Off",()->{
@@ -811,7 +797,6 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
     final int n=fxIndex;Button effect=btn("CUE "+(n+1),Color.rgb(46,53,67));effect.setTextSize(8);
     effect.setOnClickListener(v->{
      if(middlePadMode[i]==2)fx(i,n==0?1:n==1?2:n==2?3:7);
-     else if(p[i]==null)Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();
      else{
       int cueIndex=n+(middlePadMode[i]*4);
       if(!hotSet[i][cueIndex]){hot[i][cueIndex]=p[i].getCurrentPosition();hotSet[i][cueIndex]=true;}
@@ -821,7 +806,6 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
     });
     effect.setOnLongClickListener(v->{
      if(middlePadMode[i]<2){int cueIndex=n+(middlePadMode[i]*4);hot[i][cueIndex]=0;hotSet[i][cueIndex]=false;
-      updateMiddlePads(row,i,names);Toast.makeText(this,"Hot cue "+(cueIndex+1)+" cleared",Toast.LENGTH_SHORT).show();return true;}
      return false;
     });
     effect.setMinHeight(dp(20));effect.setMinimumHeight(dp(20));
@@ -952,18 +936,14 @@ miniWave[i]=new WaveView(i);wheelBox.addView(miniWave[i],new LinearLayout.Layout
 final boolean[] preview={false};final boolean[] slid={false};final boolean[] keep={false};final float[] downX={0};
 final android.os.Handler cueHandler=new android.os.Handler(android.os.Looper.getMainLooper());
 final Runnable previewStart=()->{if(p[i]!=null&&cue[i]!=0){preview[0]=true;p[i].seekTo(cue[i]);p[i].start();}};
-final Runnable keepStart=()->{keep[0]=true;Toast.makeText(this,"Cue play locked",Toast.LENGTH_SHORT).show();};
 cueButton.setOnTouchListener((v,event)->{
-if(p[i]==null){Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();return true;}
 if(event.getAction()==android.view.MotionEvent.ACTION_DOWN){downX[0]=event.getX();slid[0]=false;keep[0]=false;cueHandler.postDelayed(previewStart,350);cueHandler.postDelayed(keepStart,3000);return true;}
 if(event.getAction()==android.view.MotionEvent.ACTION_MOVE){float dx=event.getX()-downX[0];if(dx>50){slid[0]=true;if(!preview[0]&&cue[i]!=0){preview[0]=true;p[i].seekTo(cue[i]);p[i].start();}}return true;}
 if(event.getAction()==android.view.MotionEvent.ACTION_UP||event.getAction()==android.view.MotionEvent.ACTION_CANCEL){
 cueHandler.removeCallbacks(previewStart);cueHandler.removeCallbacks(keepStart);
 float dx=event.getX()-downX[0];
-if(dx<-50){cue[i]=0;if(preview[0])p[i].pause();preview[0]=false;Toast.makeText(this,"Cue deleted",Toast.LENGTH_SHORT).show();}
 else if(preview[0]&&(slid[0]||keep[0])){preview[0]=false;}
 else if(preview[0]){preview[0]=false;p[i].pause();p[i].seekTo(cue[i]);}
-else if(cue[i]==0){cue[i]=quantizedPosition(i);Toast.makeText(this,"Cue set "+fmt(cue[i]),Toast.LENGTH_SHORT).show();}
 else{p[i].seekTo(cue[i]);p[i].start();}
 return true;}
 return true;
@@ -973,7 +953,6 @@ play[i]=btn("PLAY",Color.rgb(28,112,220));play[i].setTextSize(9);play[i].setOnCl
   sync.setOnClickListener(v->syncDeck(i));
   Button loop=btn(i==0?"LOOP 4":"LOOP 1/4",Color.rgb(51,58,70));loop.setTextSize(7);
   loop.setOnClickListener(v->{
-   if(p[i]==null){Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();return;}
    if(loopArmed[i]){loopArmed[i]=false;loop.setText(i==0?"LOOP 4":"LOOP 1/4");}
    else{
     int bpm=detectedBpm[i]>0?detectedBpm[i]:120;
@@ -1008,14 +987,11 @@ play[i]=btn("PLAY",Color.rgb(28,112,220));play[i].setTextSize(9);play[i].setOnCl
   return (int)(Math.round(p[deck].getCurrentPosition()/(double)beat)*beat);
  }
  void applyDeckFx(int deck,int effect){
-  if(p[deck]==null){Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();return;}
-  if(eqFx[deck]==null){Toast.makeText(this,"Audio effects are not available for this track",Toast.LENGTH_SHORT).show();return;}
   int band=effect==2?1:effect==0?2:0;
   int original=eqValues[deck][band];
   int amount=effect==2?Math.max(0,original-35):Math.min(100,original+25);
   setEq(deck,band,amount);
   String[] names={"Echo","Flanger","Filter","Reverb"};
-  Toast.makeText(this,names[effect]+" applied",Toast.LENGTH_SHORT).show();
   new Handler(Looper.getMainLooper()).postDelayed(()->setEq(deck,band,original),2500);
  }
  int pendingSampleIndex=0;
@@ -1060,7 +1036,6 @@ play[i]=btn("PLAY",Color.rgb(28,112,220));play[i].setTextSize(9);play[i].setOnCl
    return new int[]{Color.rgb(235,105,42),Color.rgb(207,49,56),Color.rgb(139,62,185),Color.rgb(49,169,91)};
   }
  void applyStems(int deck){try{if(eqFx[deck]==null)return;short[]r=eqFx[deck].getBandLevelRange();for(short b=0;b<eqFx[deck].getNumberOfBands();b++){int f=eqFx[deck].getCenterFreq(b)/1000;short g=0;if(!stemOn[deck][2]&&f<250)g=r[0];if(!stemOn[deck][0]&&f>=300&&f<=3400)g=r[0];if(!stemOn[deck][3]&&f>3400)g=r[0];if(!stemOn[deck][1]&&(f<120||f>8000))g=r[0];eqFx[deck].setBandLevel(b,g);}}catch(Exception e){}}
-void toggleStem(int deck,int index){if(index<4)stemOn[deck][index]=!stemOn[deck][index];else for(int k=0;k<4;k++)stemOn[deck][k]=(k==index-4);applyStems(deck);Toast.makeText(this,stemNames[index%4]+(stemOn[deck][index%4]?" ON":" OFF"),Toast.LENGTH_SHORT).show();}
  void activatePad(int deck,int index){if(padModeIndex[deck]==4){toggleStem(deck,index);renderSamplePads(deck);return;}
   if(padModeIndex[deck]==0){
 try{
@@ -1075,17 +1050,14 @@ mp.prepare();samplePlayers[sid]=mp;
 }
 MediaPlayer mp=samplePlayers[sid];
 if(mp.isPlaying())mp.pause();else mp.start();
-}catch(Exception e){Toast.makeText(this,"Sample error",Toast.LENGTH_SHORT).show();}
 return;
 }
   if(padModeIndex[deck]==1){
-   if(p[deck]==null){Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();return;}
    int bpm=detectedBpm[deck]>0?detectedBpm[deck]:120;
    double beats=new double[]{.25,.5,1,2,4,8,16,32}[Math.min(index,7)];
    loopStartMs[deck]=quantizedPosition(deck);loopLengthMs[deck]=(long)(60000d/bpm*beats);
    loopArmed[deck]=true;return;
   }
-  if(p[deck]==null){Toast.makeText(this,"Load a track first",Toast.LENGTH_SHORT).show();return;}
   if(padModeIndex[deck]==2){
    if(!hotSet[deck][index]){hot[deck][index]=quantizedPosition(deck);hotSet[deck][index]=true;}
    else{p[deck].seekTo(hot[deck][index],MediaPlayer.SEEK_CLOSEST);p[deck].start();}
@@ -1100,7 +1072,6 @@ return;
    for(int c=0;c<4;c++){final int n=r*4+c;
     Button pad=btn(fxMode[i]?fx[n]:"HOT\n"+(n+1),fxMode[i]?Color.rgb(52,52,64):COL(i));pad.setTextSize(10);
     pad.setOnClickListener(v->{if(fxMode[i])fx(i,fxMap[n]);
-     else if(p[i]!=null){if(!hotSet[i][n]){hot[i][n]=quantizedPosition(i);hotSet[i][n]=true;Toast.makeText(this,"Hot "+(n+1)+" set",0).show();}else{p[i].seekTo(hot[i][n],MediaPlayer.SEEK_CLOSEST);p[i].start();}}});
     pad.setOnLongClickListener(v->{hot[i][n]=0;hotSet[i][n]=false;return true;});
     row.addView(pad);}padsBox[i].addView(row);}
  }
@@ -1112,7 +1083,6 @@ return;
   control.addView(knob,new LinearLayout.LayoutParams(42,42));return control;
  }
  void toggle(int i){
-  if(p[i]==null){Toast.makeText(this,"Load first",0).show();return;}
   if(!hasRecordAudioPermission()&&!visualizerPermissionAsked){
    visualizerPermissionAsked=true;pendingPlayDeck=i;
    requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},REQUEST_VISUALIZER_PERMISSION);
@@ -1156,7 +1126,6 @@ return;
      getContentResolver().takePersistableUriPermission(imageUri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
      wallpaper.setImageURI(imageUri);
      getPreferences(MODE_PRIVATE).edit().putString(WALLPAPER_URI,imageUri.toString()).apply();
-    }catch(Exception e){Toast.makeText(this,"Could not use that photo",Toast.LENGTH_LONG).show();}
    }
    return;
   }
@@ -1170,7 +1139,6 @@ return;
   if(r!=REQUEST_AUDIO&&r!=9)return;
   if(res!=RESULT_OK||data==null||(r!=9&&loading<0)){loading=-1;return;}
   Uri uri=data.getData();
-  if(r==9){try{java.io.File dir=new java.io.File(getExternalFilesDir(null).getAbsolutePath()+"/samples");dir.mkdirs();java.io.InputStream in=getContentResolver().openInputStream(uri);java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(dir,"s"+pendingSampleIndex+".mp3"));byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);in.close();out.close();Toast.makeText(this,"Sample saved pad "+(pendingSampleIndex+1),Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Save failed: "+e.getMessage(),Toast.LENGTH_LONG).show();}return;}
   if(uri==null){loading=-1;return;}
   try{
    final int takeFlags=data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
@@ -1179,7 +1147,6 @@ return;
    }
    loadTrack(loading,uri,uri.getLastPathSegment());
   }catch(Exception e){
-   Toast.makeText(this,"Could not load this audio file",Toast.LENGTH_LONG).show();
   }finally{
    loading=-1;
   }}
@@ -1210,7 +1177,6 @@ if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper()){new Thread((
    if(granted){
     for(int i=0;i<2;i++)if(p[i]!=null)startAlive(i);
    }else{
-    Toast.makeText(this,"Live waveforms need audio permission; tracks can still play",Toast.LENGTH_LONG).show();
    }
    if(loading>=0)openAudioPicker();
    if(pendingPlayDeck>=0){int deck=pendingPlayDeck;pendingPlayDeck=-1;togglePlayback(deck);}
@@ -1220,13 +1186,11 @@ if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper()){new Thread((
    if(grantResults.length>0&&grantResults[0]==PackageManager.PERMISSION_GRANTED){
     for(int i=0;i<2;i++)if(p[i]!=null)startAlive(i);
     requestProjectionPermission();
-   }else Toast.makeText(this,"Audio permission is needed to record the mix and show live waveforms",Toast.LENGTH_LONG).show();
    return;
   }
   if(requestCode==REQUEST_LIBRARY_PERMISSION){
    if(grantResults.length>0&&grantResults[0]==PackageManager.PERMISSION_GRANTED)openLibrary(libraryDeck);
    else{
-    Toast.makeText(this,"Opening the system file picker instead",Toast.LENGTH_SHORT).show();
     loading=libraryDeck;openAudioPicker();
    }
   }
