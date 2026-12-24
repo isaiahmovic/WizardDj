@@ -396,12 +396,12 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
       recordBpmSample(i,meterLevel[i]);
      }
      public void onFftDataCapture(Visualizer v,byte[] d,int r){}},Visualizer.getMaxCaptureRate()/2,true,false);
-  }
+  }catch(Exception e){}
   try{
    if(eqFx[i]!=null)eqFx[i].release();eqFx[i]=new Equalizer(0,p[i].getAudioSessionId());eqFx[i].setEnabled(true);
    for(int band=0;band<3;band++)setEq(i,band,eqValues[i][band]);
   }catch(Exception e){}
- }
+ }}
  void setEq(int deck,int band,int val){eqValues[deck][band]=Math.max(0,Math.min(100,val));try{if(eqFx[deck]!=null){
   short[] r=eqFx[deck].getBandLevelRange();short lvl=(short)(r[0]+(r[1]-r[0])*eqValues[deck][band]/100);
   int bands=eqFx[deck].getNumberOfBands();int b=band==0?bands-1:band==1?bands/2:0;
