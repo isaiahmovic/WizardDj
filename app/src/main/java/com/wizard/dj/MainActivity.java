@@ -72,7 +72,7 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
- PcmDeck[] p=new PcmDeck[2];MediaPlayer[][] stemP=new MediaPlayer[2][4];boolean[][] stemOn={{true,true,true,true},{true,true,true,true}};boolean[] stemsActive={false,false};String[] stemNames={"VOCAL","DRUMS","BASS","OTHER"};int[] stemColors={Color.rgb(168,85,247),Color.rgb(59,130,246),Color.rgb(249,115,22),Color.rgb(34,197,94)};float[] pitch={1,1},vol={1,1},deckLevel={.8f,.8f},meterLevel={0,0};
+ android.net.Uri[] deckUri=new android.net.Uri[2];PcmDeck[] p=new PcmDeck[2];MediaPlayer[][] stemP=new MediaPlayer[2][4];boolean[][] stemOn={{true,true,true,true},{true,true,true,true}};boolean[] stemsActive={false,false};String[] stemNames={"VOCAL","DRUMS","BASS","OTHER"};int[] stemColors={Color.rgb(168,85,247),Color.rgb(59,130,246),Color.rgb(249,115,22),Color.rgb(34,197,94)};float[] pitch={1,1},vol={1,1},deckLevel={.8f,.8f},meterLevel={0,0};
  int[] cue={0,0};int[][] hot=new int[2][8],eqValues={{50,50,50},{50,50,50}};
  boolean[][] hotSet=new boolean[2][8];
  TextView[] title=new TextView[2],jog=new TextView[2],time=new TextView[2],bpmLabel=new TextView[2];
@@ -814,9 +814,8 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
    if(i==0)center.addView(row,new LinearLayout.LayoutParams(-1,0,1));
    else center.addView(row,new LinearLayout.LayoutParams(-1,0,1));
   }
-  TextView stems=new TextView(this);stems.setText("AI STEMS  •  MODEL REQUIRED");stems.setTextColor(Color.LTGRAY);stems.setTextSize(8);
-  stems.setGravity(Gravity.CENTER);stems.setOnClickListener(v->Toast.makeText(this,
-   "On-device stem separation is not available until a compatible model and audio pipeline are added.",Toast.LENGTH_LONG).show());
+  TextView stems=new TextView(this);stems.setText("AI STEMS  •  TAP TO SEPARATE");stems.setTextColor(Color.LTGRAY);stems.setTextSize(8);
+  stems.setGravity(Gravity.CENTER);stems.setOnClickListener(v->startStems(stems));
   center.addView(stems,new LinearLayout.LayoutParams(-1,dp(14)));
   return center;
  }
@@ -1036,6 +1035,19 @@ play[i]=btn("PLAY",Color.rgb(28,112,220));play[i].setTextSize(9);play[i].setOnCl
    if(padPalette==3)return new int[]{Color.rgb(76,80,88),Color.rgb(91,95,103),Color.rgb(106,110,118),Color.rgb(121,125,133)};
    return new int[]{Color.rgb(235,105,42),Color.rgb(207,49,56),Color.rgb(139,62,185),Color.rgb(49,169,91)};
   }
+void startStems(TextView label){
+ int deck=deckUri[0]!=null?0:1;
+ if(deckUri[deck]==null){label.setText("AI STEMS LOAD SONG FIRST");return;}
+ label.setText("AI STEMS STARTING");
+ new Thread(()->{try{
+  java.io.File[] f=StemSeparator.separate(this,deckUri[deck],new java.io.File(getFilesDir(),"stems"+deck),(msg,pct)->runOnUiThread(()->label.setText("AI STEMS "+pct+"% "+msg)));
+  runOnUiThread(()->{label.setText("AI STEMS DONE VOCALS PLAYING");try{
+   if(stemP[deck][0]!=null)stemP[deck][0].release();
+   stemP[deck][0]=new MediaPlayer();stemP[deck][0].setDataSource(f[3].getAbsolutePath());
+   stemP[deck][0].prepare();stemP[deck][0].start();
+  }catch(Exception e){label.setText("PLAY ERROR "+e.getMessage());}});
+ }catch(Exception e){runOnUiThread(()->label.setText("STEM ERROR "+e));}}).start();
+}
  void applyStems(int deck){try{if(eqFx[deck]==null)return;short[]r=eqFx[deck].getBandLevelRange();for(short b=0;b<eqFx[deck].getNumberOfBands();b++){int f=eqFx[deck].getCenterFreq(b)/1000;short g=0;if(!stemOn[deck][2]&&f<250)g=r[0];if(!stemOn[deck][0]&&f>=300&&f<=3400)g=r[0];if(!stemOn[deck][3]&&f>3400)g=r[0];if(!stemOn[deck][1]&&(f<120||f>8000))g=r[0];eqFx[deck].setBandLevel(b,g);}}catch(Exception e){}}
  void toggleStem(int deck,int index){stemOn[deck][index%4]=!stemOn[deck][index%4];stemsActive[deck]=true;applyStems(deck);}
 void activatePad(int deck,int index){if(padModeIndex[deck]==4){toggleStem(deck,index);renderSamplePads(deck);return;}
@@ -1164,7 +1176,7 @@ if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper()){new Thread((
    player=new PcmDeck();p[deck]=player;player.load(this,uri);
    bpmHistoryCount[deck]=0;bpmHistoryIndex[deck]=0;detectedBpm[deck]=0;
    runOnUiThread(()->{refreshMiddlePads(deck);
-   title[deck].setText((deck==0?"A  •  ":"B  •  ")+(name==null?"Unknown track":name));
+   title[deck].setText((deck==0?"A  •  ":"B  •  ")+(name==null?"Unknown track":name));deckUri[deck]=uri;
    play[deck].setText("▶");
    startAlive(deck);});
   }catch(Exception e){
