@@ -173,9 +173,9 @@ Object samples(Object p){Object best=null;int len=0;try{for(java.lang.reflect.Fi
 java.lang.reflect.Field posField(Object p){try{for(java.lang.reflect.Field f:p.getClass().getDeclaredFields()){String n=f.getName().toLowerCase();if((f.getType()==int.class||f.getType()==long.class)&&(n.contains("pos")||n.contains("frame")||n.contains("cursor")||n.contains("index"))){f.setAccessible(true);return f;}}}catch(Exception e){}return null;}
 float amp(Object a,int idx){if(a instanceof float[])return Math.abs(((float[])a)[idx]);return Math.abs(((short[])a)[idx]/32768f);}
 protected void onDraw(android.graphics.Canvas c){super.onDraw(c);int w=getWidth(),h=getHeight();android.graphics.Paint p=new android.graphics.Paint();p.setColor(waveColor);p.setStrokeWidth(3f);Object pl=player();Object a=pl==null?null:samples(pl);if(a==null){c.drawLine(0,h/2f,w,h/2f,p);return;}int len=java.lang.reflect.Array.getLength(a);long pos=0;try{long cur=((Number)pl.getClass().getMethod("getCurrentPosition").invoke(pl)).longValue();long dur=((Number)pl.getClass().getMethod("getDuration").invoke(pl)).longValue();if(dur>0)pos=len*cur/dur;}catch(Exception e){}
-int spp=Math.max(1,len/Math.max(1,w));long start=Math.max(0,pos-(long)w*spp/2);if(pos==0)start=0;
+int spp=Math.max(1,len/Math.max(1,w));long start=pos;
 for(int x=0;x<w;x+=3){float peak=0;long b=start+(long)x*spp;for(int q=0;q<spp;q+=Math.max(1,spp/16)){long idx=b+q;if(idx<len)peak=Math.max(peak,amp(a,(int)idx));}float bh=Math.max(2f,Math.min(1f,peak)*h*0.92f);c.drawLine(x,(h-bh)/2f,x,(h+bh)/2f,p);}
-p.setColor(0xffffffff);p.setStrokeWidth(2f);c.drawLine(w/2f,0,w/2f,h,p);postInvalidateDelayed(50);}
+p.setColor(0xffffffff);p.setStrokeWidth(2f);c.drawLine(2f,0,2f,h,p);postInvalidateDelayed(50);}
 public boolean onTouchEvent(android.view.MotionEvent e){if(e.getAction()==android.view.MotionEvent.ACTION_DOWN)lastX=e.getX();if(e.getAction()==android.view.MotionEvent.ACTION_MOVE){Object pl=player();Object a=pl==null?null:samples(pl);if(pl!=null&&a!=null){int len=java.lang.reflect.Array.getLength(a);int spp=Math.max(1,len/Math.max(1,getWidth()));try{long cur=((Number)pl.getClass().getMethod("getCurrentPosition").invoke(pl)).longValue();long dur=((Number)pl.getClass().getMethod("getDuration").invoke(pl)).longValue();long np=Math.max(0,Math.min(len-1,len*cur/Math.max(1,dur)+(long)((lastX-e.getX())*spp)));pl.getClass().getMethod("seekTo",int.class).invoke(pl,(int)(np*dur/len));}catch(Exception ex){}}lastX=e.getX();invalidate();}return true;}
 public void setData(byte[] v){invalidate();}
 }
@@ -884,13 +884,13 @@ canvas.drawLine((float)(cx+Math.cos(angle)*r*.42f),(float)(cy+Math.sin(angle)*r*
     return true;
    }});
   jog[i].setOnClickListener(v->{});
-   LinearLayout wheelBox=new LinearLayout(this);wheelBox.setOrientation(1);wheelBox.setGravity(Gravity.CENTER);
+   LinearLayout wheelBox=new LinearLayout(this);wheelBox.setOrientation(1);wheelBox.setGravity(Gravity.TOP);
    TextView beatLock=new TextView(this);beatLock.setText(beatLockEnabled?"BEAT LOCK ON":"BEAT LOCK");
    beatLock.setTextColor(Color.WHITE);beatLock.setTextSize(8);beatLock.setGravity(Gravity.CENTER);
    beatLock.setOnClickListener(v->{beatLockEnabled=!beatLockEnabled;saveSetting("beat_lock",beatLockEnabled);
     if(beatLockEnabled)syncDeck(i);beatLock.setText(beatLockEnabled?"BEAT LOCK ON":"BEAT LOCK");});
    wheelBox.addView(beatLock,new LinearLayout.LayoutParams(-1,dp(15)));
-miniWave[i]=new WaveView(i);wheelBox.addView(miniWave[i],new LinearLayout.LayoutParams(-1,dp(64)));wheelBox.addView(jog[i],new LinearLayout.LayoutParams(dp(150),dp(150)));
+miniWave[i]=new WaveView(i);wheelBox.addView(miniWave[i],new LinearLayout.LayoutParams(-1,dp(64)));wheelBox.addView(jog[i],new LinearLayout.LayoutParams(dp(160),dp(160)));
    LinearLayout wheelModes=new LinearLayout(this);wheelModes.setGravity(Gravity.CENTER);
    Button slip=btn("SLIP",slipEnabled?Color.rgb(35,120,210):Color.rgb(52,57,66));slip.setTextSize(7);
    slip.setOnClickListener(v->{slipEnabled=!slipEnabled;saveSetting("slip",slipEnabled);
