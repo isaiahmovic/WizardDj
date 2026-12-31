@@ -1036,20 +1036,53 @@ play[i]=btn("PLAY",Color.rgb(28,112,220));play[i].setTextSize(9);play[i].setOnCl
    return new int[]{Color.rgb(235,105,42),Color.rgb(207,49,56),Color.rgb(139,62,185),Color.rgb(49,169,91)};
   }
 void startStems(TextView label){
- int deck=deckUri[0]!=null?0:1;
- if(deckUri[deck]==null){label.setText("AI STEMS LOAD SONG FIRST");return;}
- label.setText("AI STEMS STARTING");
- new Thread(()->{try{
-  java.io.File[] f=StemSeparator.separate(this,deckUri[deck],new java.io.File(getFilesDir(),"stems"+deck),(msg,pct)->runOnUiThread(()->label.setText("AI STEMS "+pct+"% "+msg)));
-  runOnUiThread(()->{label.setText("AI STEMS DONE VOCALS PLAYING");try{
-   if(stemP[deck][0]!=null)stemP[deck][0].release();
-   stemP[deck][0]=new MediaPlayer();stemP[deck][0].setDataSource(f[3].getAbsolutePath());
-   stemP[deck][0].prepare();stemP[deck][0].start();
-  }catch(Exception e){label.setText("PLAY ERROR "+e.getMessage());}});
- }catch(Exception e){runOnUiThread(()->label.setText("STEM ERROR "+e));}}).start();
-}
- void applyStems(int deck){try{if(eqFx[deck]==null)return;short[]r=eqFx[deck].getBandLevelRange();for(short b=0;b<eqFx[deck].getNumberOfBands();b++){int f=eqFx[deck].getCenterFreq(b)/1000;short g=0;if(!stemOn[deck][2]&&f<250)g=r[0];if(!stemOn[deck][0]&&f>=300&&f<=3400)g=r[0];if(!stemOn[deck][3]&&f>3400)g=r[0];if(!stemOn[deck][1]&&(f<120||f>8000))g=r[0];eqFx[deck].setBandLevel(b,g);}}catch(Exception e){}}
- void toggleStem(int deck,int index){stemOn[deck][index%4]=!stemOn[deck][index%4];stemsActive[deck]=true;applyStems(deck);}
+startStemsDeck(deckUri[0]!=null?0:1,label);}
+void startStemsDeck(final int deck,TextView label){
+if(stemsActive[deck]){stopStems(deck,label);return;}
+if(deckUri[deck]==null){
+label.setText("AI STEMS LOAD SONG FIRST");return;}
+label.setText("AI STEMS STARTING");
+new Thread(()->{try{
+java.io.File[] ff=StemSeparator.separate(this,
+deckUri[deck],new java.io.File(getFilesDir(),
+"stems"+deck),(msg,pct)->runOnUiThread(
+()->label.setText("AI STEMS "+pct+"% "+msg)));
+runOnUiThread(()->{try{
+int[] map={3,0,1,2};
+for(int i=0;i<4;i++){
+if(stemP[deck][i]!=null)stemP[deck][i].release();
+stemP[deck][i]=new MediaPlayer();
+stemP[deck][i].setDataSource(
+ff[map[i]].getAbsolutePath());
+stemP[deck][i].prepare();
+if(p[deck]!=null)stemP[deck][i].seekTo(
+p[deck].getCurrentPosition());
+float v=stemOn[deck][i]?1f:0f;
+stemP[deck][i].setVolume(v,v);}
+stemsActive[deck]=true;
+boolean was=p[deck]!=null&&p[deck].isPlaying();
+if(p[deck]!=null)p[deck].setVolume(0f,0f);
+if(was)for(int i=0;i<4;i++)stemP[deck][i].start();
+label.setText("STEMS ON TAP AGAIN=OFF");
+}catch(Exception e){
+label.setText("PLAY ERROR "+e.getMessage());}});
+}catch(Exception e){runOnUiThread(
+()->label.setText("STEM ERROR "+e));}}).start();}
+void stopStems(int deck,TextView label){
+for(int i=0;i<4;i++)if(stemP[deck][i]!=null){
+try{stemP[deck][i].stop();}catch(Exception x){}
+stemP[deck][i].release();stemP[deck][i]=null;}
+stemsActive[deck]=false;
+if(p[deck]!=null)p[deck].setVolume(1f,1f);
+if(label!=null)label.setText("STEMS OFF ORIGINAL");}
+void applyStems(int deck){
+for(int i=0;i<4;i++)if(stemP[deck][i]!=null){
+float v=stemOn[deck][i]?1f:0f;
+stemP[deck][i].setVolume(v,v);}}
+void toggleStem(int deck,int index){
+stemOn[deck][index%4]=!stemOn[deck][index%4];
+if(stemsActive[deck])applyStems(deck);
+else startStemsDeck(deck,new TextView(this));}
 void activatePad(int deck,int index){if(padModeIndex[deck]==4){toggleStem(deck,index);renderSamplePads(deck);return;}
   if(padModeIndex[deck]==0){
 try{
